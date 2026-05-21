@@ -27,9 +27,10 @@ if ($id !== null && $id !== '') {
             exit();
         }
 
-        $target = $db->prepare("SELECT role FROM users WHERE id = :id AND deleted_at IS NULL LIMIT 1");
+        $target = $db->prepare("SELECT role, name FROM users WHERE id = :id AND deleted_at IS NULL LIMIT 1");
         $target->execute([':id' => $id]);
-        $targetRole = $target->fetchColumn();
+        $targetUser = $target->fetch(PDO::FETCH_ASSOC);
+        $targetRole = $targetUser['role'] ?? null;
 
         if ($targetRole === 'admin') {
             $count = $db->query("SELECT COUNT(*) FROM users WHERE role = 'admin' AND deleted_at IS NULL AND COALESCE(status, 'active') = 'active'")->fetchColumn();
@@ -42,15 +43,30 @@ if ($id !== null && $id !== '') {
 
         $user = new User($db);
         $user->id = $id;
+        $user->archived_by = (int)$_SESSION['user_id'];
+        $user->archive_reason = trim($_POST['archive_reason'] ?? '');
+
+        $db->beginTransaction();
         $result = $user->delete();
 
         if ($result['status']) {
-            audit_log($db, $_SESSION['user_id'], 'delete_user', 'Soft deleted user ID ' . $id);
-            $_SESSION['success_msg'] = "User deleted successfully!";
+            $db->prepare("UPDATE activity_sessions
+                SET logout_time = NOW(),
+                    duration_seconds = GREATEST(0, COALESCE(TIMESTAMPDIFF(SECOND, login_time, NOW()), 0)),
+                    status = 'archived',
+                    updated_at = NOW()
+                WHERE user_id = :uid AND logout_time IS NULL")->execute([':uid' => $id]);
+            $db->commit();
+            audit_log($db, $_SESSION['user_id'], 'soft_delete_user', 'Soft-deleted user ID ' . $id);
+            $_SESSION['success_msg'] = "User deleted successfully. The account was moved to Archive Users and can be restored.";
         } else {
+            $db->rollBack();
             $_SESSION['error_msg'] = $result['message'] ?? "Failed to delete user.";
         }
-    } catch (PDOException $e) {
+    } catch (Throwable $e) {
+        if (isset($db) && $db instanceof PDO && $db->inTransaction()) {
+            $db->rollBack();
+        }
         $_SESSION['error_msg'] = "Error: " . $e->getMessage();
     }
 }

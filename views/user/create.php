@@ -8,7 +8,20 @@ csrf_bootstrap();
 $isAdminCreator = ($_SESSION['role'] ?? '') === 'admin';
 $success = $_SESSION['success'] ?? '';
 $error = $_SESSION['error'] ?? '';
-unset($_SESSION['success'], $_SESSION['error']);
+$oldInput = $_SESSION['old_input'] ?? [];
+$formErrors = $_SESSION['form_errors'] ?? [];
+unset($_SESSION['success'], $_SESSION['error'], $_SESSION['old_input'], $_SESSION['form_errors']);
+
+$fieldValue = fn($field, $default = '') => h($oldInput[$field] ?? $default);
+$fieldError = fn($field) => !empty($formErrors[$field])
+    ? '<span class="mt-1 block text-xs font-semibold text-red-600">' . h($formErrors[$field]) . '</span>'
+    : '';
+$fieldShellClass = fn($field) => !empty($formErrors[$field])
+    ? 'border-red-400 text-red-600 focus-within:border-red-500 focus-within:ring-red-500/20'
+    : 'border-slate-300 text-slate-500 focus-within:border-emerald-500 focus-within:ring-emerald-500/20';
+$fieldInputClass = fn($field) => !empty($formErrors[$field])
+    ? 'border-red-400 focus:border-red-500 focus:ring-2 focus:ring-red-500/20'
+    : 'border-slate-300 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20';
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -113,98 +126,110 @@ unset($_SESSION['success'], $_SESSION['error']);
 
                         <div class="grid gap-4 md:grid-cols-2">
                             <label class="block text-sm font-semibold text-slate-800">Full Name
-                                <span class="mt-2 flex items-center gap-3 rounded-xl border border-slate-300 bg-white px-4 py-3 text-slate-500 transition focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-500/20">
+                                <span class="mt-2 flex items-center gap-3 rounded-xl border bg-white px-4 py-3 transition focus-within:ring-2 <?= $fieldShellClass('name'); ?>">
                                     <?= ui_icon('user', 'h-5 w-5 shrink-0'); ?>
-                                    <input type="text" name="name" class="w-full bg-transparent text-slate-900 outline-none placeholder:text-slate-400" placeholder="Enter your full name" required>
+                                    <input type="text" name="name" value="<?= $fieldValue('name'); ?>" class="w-full bg-transparent text-slate-900 outline-none placeholder:text-slate-400" placeholder="Enter your full name" required>
                                 </span>
+                                <?= $fieldError('name'); ?>
                             </label>
 
                             <label class="block text-sm font-semibold text-slate-800">Email Address
-                                <span class="mt-2 flex items-center gap-3 rounded-xl border border-slate-300 bg-white px-4 py-3 text-slate-500 transition focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-500/20">
+                                <span class="mt-2 flex items-center gap-3 rounded-xl border bg-white px-4 py-3 transition focus-within:ring-2 <?= $fieldShellClass('email'); ?>">
                                     <?= ui_icon('mail', 'h-5 w-5 shrink-0'); ?>
-                                    <input type="email" name="email" class="w-full bg-transparent text-slate-900 outline-none placeholder:text-slate-400" placeholder="student@example.com" required>
+                                    <input type="email" name="email" value="<?= $fieldValue('email'); ?>" class="w-full bg-transparent text-slate-900 outline-none placeholder:text-slate-400" placeholder="student@example.com" required>
                                 </span>
+                                <?= $fieldError('email'); ?>
                             </label>
 
                             <?php if ($isAdminCreator): ?>
                                 <label class="block text-sm font-semibold text-slate-800 md:col-span-2">Role
-                                    <select name="role" class="mt-2 w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-slate-900 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" required>
-                                        <option value="student">Student</option>
-                                        <option value="admin">Admin</option>
+                                    <select name="role" class="mt-2 w-full rounded-xl border bg-white px-4 py-3 text-slate-900 outline-none transition <?= $fieldInputClass('role'); ?>" required>
+                                        <option value="student" <?= ($oldInput['role'] ?? 'student') === 'student' ? 'selected' : ''; ?>>Student</option>
+                                        <option value="admin" <?= ($oldInput['role'] ?? '') === 'admin' ? 'selected' : ''; ?>>Admin</option>
                                     </select>
+                                    <?= $fieldError('role'); ?>
                                 </label>
                             <?php endif; ?>
 
                             <label class="block text-sm font-semibold text-slate-800">Student ID
-                                <span class="mt-2 flex items-center gap-3 rounded-xl border border-slate-300 bg-white px-4 py-3 text-slate-500 transition focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-500/20">
+                                <span class="mt-2 flex items-center gap-3 rounded-xl border bg-white px-4 py-3 transition focus-within:ring-2 <?= $fieldShellClass('student_id'); ?>">
                                     <?= ui_icon('id', 'h-5 w-5 shrink-0'); ?>
-                                    <input type="text" name="student_id" class="w-full bg-transparent text-slate-900 outline-none placeholder:text-slate-400" placeholder="STU2024001" required>
+                                    <input type="text" name="student_id" value="<?= $fieldValue('student_id'); ?>" class="w-full bg-transparent text-slate-900 outline-none placeholder:text-slate-400" placeholder="STU2024001" required>
                                 </span>
+                                <?= $fieldError('student_id'); ?>
                             </label>
 
                             <label class="block text-sm font-semibold text-slate-800">Contact Number
-                                <span class="mt-2 flex items-center gap-3 rounded-xl border border-slate-300 bg-white px-4 py-3 text-slate-500 transition focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-500/20">
+                                <span class="mt-2 flex items-center gap-3 rounded-xl border bg-white px-4 py-3 transition focus-within:ring-2 <?= $fieldShellClass('contact'); ?>">
                                     <?= ui_icon('phone', 'h-5 w-5 shrink-0'); ?>
-                                    <input type="text" name="contact" class="w-full bg-transparent text-slate-900 outline-none placeholder:text-slate-400" placeholder="09171234567" required>
+                                    <input type="text" name="contact" value="<?= $fieldValue('contact'); ?>" class="w-full bg-transparent text-slate-900 outline-none placeholder:text-slate-400" placeholder="09171234567" required>
                                 </span>
+                                <?= $fieldError('contact'); ?>
                             </label>
 
                             <label class="block text-sm font-semibold text-slate-800">Gender
-                                <select name="gender" class="mt-2 w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-slate-900 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" required>
+                                <select name="gender" class="mt-2 w-full rounded-xl border bg-white px-4 py-3 text-slate-900 outline-none transition <?= $fieldInputClass('gender'); ?>" required>
                                     <option value="">Select gender</option>
-                                    <option value="Male">Male</option>
-                                    <option value="Female">Female</option>
+                                    <option value="Male" <?= ($oldInput['gender'] ?? '') === 'Male' ? 'selected' : ''; ?>>Male</option>
+                                    <option value="Female" <?= ($oldInput['gender'] ?? '') === 'Female' ? 'selected' : ''; ?>>Female</option>
                                 </select>
+                                <?= $fieldError('gender'); ?>
                             </label>
 
-                            <div class="grid gap-4 sm:grid-cols-[1fr_120px]">
-                                <label class="block text-sm font-semibold text-slate-800">Date of Birth
-                                    <span class="mt-2 flex items-center gap-3 rounded-xl border border-slate-300 bg-white px-4 py-3 text-slate-500 transition focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-500/20">
+                            <div class="grid gap-4 sm:grid-cols-[minmax(0,1fr)_120px] md:col-span-2">
+                                <label class="block min-w-0 text-sm font-semibold text-slate-800">Date of Birth
+                                    <span class="mt-2 flex items-center gap-3 rounded-xl border bg-white px-4 py-3 transition focus-within:ring-2 <?= $fieldShellClass('dob'); ?>">
                                         <?= ui_icon('calendar', 'h-5 w-5 shrink-0'); ?>
-                                        <input type="date" name="dob" id="dob" class="w-full bg-transparent text-slate-900 outline-none" required>
+                                        <input type="date" name="dob" id="dob" value="<?= $fieldValue('dob'); ?>" class="w-full min-w-0 bg-transparent text-slate-900 outline-none" required>
                                     </span>
+                                    <?= $fieldError('dob'); ?>
                                 </label>
-                                <label class="block text-sm font-semibold text-slate-800">Age
-                                    <input type="number" name="age" id="age" class="mt-2 w-full rounded-xl border border-slate-300 bg-slate-50 px-4 py-3 text-slate-900 outline-none" placeholder="Age" readonly>
+                                <label class="block min-w-0 text-sm font-semibold text-slate-800">Age
+                                    <input type="number" name="age" id="age" value="<?= $fieldValue('age'); ?>" class="mt-2 w-full min-w-0 rounded-xl border bg-slate-50 px-4 py-3 text-slate-900 outline-none <?= $fieldInputClass('age'); ?>" placeholder="Age" readonly>
+                                    <?= $fieldError('age'); ?>
                                 </label>
                             </div>
 
                             <label class="block text-sm font-semibold text-slate-800">Course
-                                <select name="course" id="courseSelect" class="mt-2 w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-slate-900 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" required>
+                                <select name="course" id="courseSelect" class="mt-2 w-full rounded-xl border bg-white px-4 py-3 text-slate-900 outline-none transition <?= $fieldInputClass('course'); ?>" required>
                                     <option value="">Select course</option>
-                                    <option value="IT">Information Technology</option>
-                                    <option value="ENGINEERING">Engineering</option>
-                                    <option value="EDUC">Education</option>
-                                    <option value="BIT">BIT</option>
-                                    <option value="FHTM">FHTM</option>
-                                    <option value="CRIMINOLOGY">Criminology</option>
+                                    <option value="IT" <?= ($oldInput['course'] ?? '') === 'IT' ? 'selected' : ''; ?>>Information Technology</option>
+                                    <option value="ENGINEERING" <?= ($oldInput['course'] ?? '') === 'ENGINEERING' ? 'selected' : ''; ?>>Engineering</option>
+                                    <option value="EDUC" <?= ($oldInput['course'] ?? '') === 'EDUC' ? 'selected' : ''; ?>>Education</option>
+                                    <option value="BIT" <?= ($oldInput['course'] ?? '') === 'BIT' ? 'selected' : ''; ?>>BIT</option>
+                                    <option value="FHTM" <?= ($oldInput['course'] ?? '') === 'FHTM' ? 'selected' : ''; ?>>FHTM</option>
+                                    <option value="CRIMINOLOGY" <?= ($oldInput['course'] ?? '') === 'CRIMINOLOGY' ? 'selected' : ''; ?>>Criminology</option>
                                 </select>
+                                <?= $fieldError('course'); ?>
                             </label>
 
                             <label class="block text-sm font-semibold text-slate-800">Major / Specialization
-                                <select name="major" id="majorSelect" class="mt-2 w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-slate-900 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 disabled:bg-slate-50 disabled:text-slate-400" disabled>
+                                <select name="major" id="majorSelect" class="mt-2 w-full rounded-xl border bg-white px-4 py-3 text-slate-900 outline-none transition disabled:bg-slate-50 disabled:text-slate-400 <?= $fieldInputClass('major'); ?>" disabled>
                                     <option value="">Select major</option>
                                 </select>
+                                <?= $fieldError('major'); ?>
                             </label>
 
                             <label class="block text-sm font-semibold text-slate-800">Password
-                                <span class="mt-2 flex items-center gap-3 rounded-xl border border-slate-300 bg-white px-4 py-3 text-slate-500 transition focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-500/20">
+                                <span class="mt-2 flex items-center gap-3 rounded-xl border bg-white px-4 py-3 transition focus-within:ring-2 <?= $fieldShellClass('password'); ?>">
                                     <?= ui_icon('lock', 'h-5 w-5 shrink-0'); ?>
                                     <input type="password" name="password" data-password-field class="w-full bg-transparent text-slate-900 outline-none placeholder:text-slate-400" placeholder="Create a password" required>
                                     <button type="button" data-password-toggle class="rounded-lg p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500" aria-label="Show password">
                                         <?= ui_icon('eye', 'h-5 w-5'); ?>
                                     </button>
                                 </span>
+                                <?= $fieldError('password'); ?>
                             </label>
 
                             <label class="block text-sm font-semibold text-slate-800">Confirm Password
-                                <span class="mt-2 flex items-center gap-3 rounded-xl border border-slate-300 bg-white px-4 py-3 text-slate-500 transition focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-500/20">
+                                <span class="mt-2 flex items-center gap-3 rounded-xl border bg-white px-4 py-3 transition focus-within:ring-2 <?= $fieldShellClass('confirm_password'); ?>">
                                     <?= ui_icon('lock', 'h-5 w-5 shrink-0'); ?>
                                     <input type="password" name="confirm_password" data-password-field class="w-full bg-transparent text-slate-900 outline-none placeholder:text-slate-400" placeholder="Re-enter password" required>
                                     <button type="button" data-password-toggle class="rounded-lg p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500" aria-label="Show password">
                                         <?= ui_icon('eye', 'h-5 w-5'); ?>
                                     </button>
                                 </span>
+                                <?= $fieldError('confirm_password'); ?>
                             </label>
                         </div>
 
@@ -254,7 +279,9 @@ unset($_SESSION['success'], $_SESSION['error']);
 
     const courseSelect = document.getElementById('courseSelect');
     const majorSelect = document.getElementById('majorSelect');
-    courseSelect?.addEventListener('change', () => {
+    const selectedMajor = <?= json_encode($oldInput['major'] ?? ''); ?>;
+
+    function populateMajors() {
         const course = courseSelect.value;
         majorSelect.innerHTML = '<option value="">Select major</option>';
         majorSelect.disabled = true;
@@ -267,20 +294,32 @@ unset($_SESSION['success'], $_SESSION['error']);
                 const option = document.createElement('option');
                 option.value = major;
                 option.textContent = major;
+                option.selected = major === selectedMajor;
                 majorSelect.appendChild(option);
             });
         }
-    });
+    }
 
-    document.getElementById('dob')?.addEventListener('change', (event) => {
-        const birthDate = new Date(event.target.value);
+    courseSelect?.addEventListener('change', populateMajors);
+    if (courseSelect?.value) populateMajors();
+
+    function updateAgeFromDob() {
+        const dob = document.getElementById('dob');
+        const ageInput = document.getElementById('age');
+        if (!dob || !ageInput) return;
+
+        const birthDate = new Date(dob.value);
+        ageInput.value = '';
         if (Number.isNaN(birthDate.getTime())) return;
         const today = new Date();
         let age = today.getFullYear() - birthDate.getFullYear();
         const monthDiff = today.getMonth() - birthDate.getMonth();
         if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) age--;
-        document.getElementById('age').value = age;
-    });
+        if (age >= 0) ageInput.value = age;
+    }
+
+    document.getElementById('dob')?.addEventListener('change', updateAgeFromDob);
+    updateAgeFromDob();
 
     document.querySelectorAll('[data-password-toggle]').forEach((button) => {
         button.addEventListener('click', () => {

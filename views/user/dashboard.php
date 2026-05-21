@@ -1,8 +1,10 @@
 <?php
 session_start();
 require_once "../../config/database.php";
+require_once "../../helpers/auth_helper.php";
 require_once "../../helpers/ui_helper.php";
 $app_config = require "../../config/app.php";
+require_role('student');
 
 if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'student') {
     header("Location: login.php");
@@ -11,6 +13,7 @@ if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'student') {
 
 $db = (new Database())->getConnection();
 $user_id = $_SESSION['user_id'];
+$timer_snapshot = sync_activity_session_timer($db, $user_id);
 
 $stmt_user = $db->prepare("SELECT * FROM users WHERE id = :uid");
 $stmt_user->execute([':uid' => $user_id]);
@@ -40,8 +43,21 @@ $recent_stmt = $db->prepare("SELECT * FROM daily_logs WHERE user_id = :uid ORDER
 $recent_stmt->execute([':uid' => $user_id]);
 $recent_logs = $recent_stmt->fetchAll(PDO::FETCH_ASSOC);
 
-$initial_seconds = (int)($user['rendered_seconds'] ?? 0);
+$initial_seconds = (int)($timer_snapshot['total_seconds'] ?? ($user['rendered_seconds'] ?? 0));
+$initial_active_seconds = (int)($timer_snapshot['active_seconds'] ?? 0);
+$timer_base_seconds = max(0, $initial_seconds - $initial_active_seconds);
+$timer_started_epoch = (int)($timer_snapshot['started_epoch'] ?? time());
+$server_now_epoch = (int)($timer_snapshot['server_epoch'] ?? time());
 $hours_completed = (float)($stats['total_hours'] ?? 0);
+$timerLabel = function ($seconds) {
+    $seconds = max(0, (int)$seconds);
+    $hours = intdiv($seconds, 3600);
+    $minutes = intdiv($seconds % 3600, 60);
+    $remainingSeconds = $seconds % 60;
+    return sprintf('%02d:%02d:%02d', $hours, $minutes, $remainingSeconds);
+};
+$initial_active_label = $timerLabel($initial_active_seconds);
+$initial_total_label = $timerLabel($initial_seconds);
 
 layout_head('Student Dashboard | OJT');
 dashboard_shell_start('student', 'dashboard', 'Student Dashboard', 'Track your OJT hours, logs, and DTR progress.', $user['name'] ?? 'Student', $user['profile_pic'] ?? null);
@@ -55,7 +71,7 @@ dashboard_shell_start('student', 'dashboard', 'Student Dashboard', 'Track your O
     <?= stat_card('Rejected Logs', $stats['total_rejected'] ?? 0, 'red', '', 'x'); ?>
     <div class="rounded-2xl bg-slate-900 p-5 text-white shadow-sm">
         <p class="text-xs font-semibold uppercase tracking-wide text-slate-300">Active Session</p>
-        <p id="activeSessionTimer" class="mt-2 flex items-center gap-2 font-mono text-2xl font-bold"><?= ui_icon('clock', 'h-6 w-6 text-green-300'); ?>00:00:00</p>
+        <p id="activeSessionTimer" class="mt-2 flex items-center gap-2 font-mono text-2xl font-bold"><?= ui_icon('clock', 'h-6 w-6 text-green-300'); ?><?= h($initial_active_label); ?></p>
         <p class="mt-1 text-xs text-slate-400">Saved every 30 seconds</p>
     </div>
 </section>
@@ -75,7 +91,7 @@ dashboard_shell_start('student', 'dashboard', 'Student Dashboard', 'Track your O
     <div class="space-y-6">
         <div class="rounded-2xl bg-gradient-to-br from-green-600 to-emerald-500 p-5 text-white shadow-sm sm:p-6">
             <p class="text-xs font-semibold uppercase tracking-wide text-green-100">Total Timer</p>
-            <div id="sessionTimer" class="mt-3 break-words font-mono text-3xl font-bold sm:text-4xl">00:00:00</div>
+            <div id="sessionTimer" class="mt-3 break-words font-mono text-3xl font-bold sm:text-4xl"><?= h($initial_total_label); ?></div>
             <div class="mt-5 h-2 rounded-full bg-white/20">
                 <div class="h-2 rounded-full bg-white" style="width: <?= min(100, ($hours_completed / 600) * 100); ?>%"></div>
             </div>
@@ -134,8 +150,12 @@ dashboard_shell_start('student', 'dashboard', 'Student Dashboard', 'Track your O
 </section>
 
 <script>
-let totalSecs = <?= $initial_seconds; ?>;
-let activeSecs = 0;
+let timerBaseSecs = <?= (int)$timer_base_seconds; ?>;
+let activeStartedEpoch = <?= (int)$timer_started_epoch; ?>;
+let serverOffsetSecs = <?= (int)$server_now_epoch; ?> - Math.floor(Date.now() / 1000);
+let totalSecs = <?= (int)$initial_seconds; ?>;
+let activeSecs = <?= (int)$initial_active_seconds; ?>;
+let lastSavedTotalSecs = totalSecs;
 let paused = false;
 let idleSecs = 0;
 const idlePauseAt = <?= (int)$app_config['idle_timeout_seconds']; ?>;
@@ -145,11 +165,36 @@ function formatTime(value) {
     return (h < 10 ? '0' + h : h) + ':' + (m < 10 ? '0' + m : m) + ':' + (s < 10 ? '0' + s : s);
 }
 
+function currentServerEpoch() {
+    return Math.floor(Date.now() / 1000) + serverOffsetSecs;
+}
+
+function refreshTimerValues() {
+    activeSecs = Math.max(0, currentServerEpoch() - activeStartedEpoch);
+    totalSecs = timerBaseSecs + activeSecs;
+}
+
+function renderTimer() {
+    document.getElementById('sessionTimer').innerText = formatTime(totalSecs);
+    document.getElementById('activeSessionTimer').innerText = paused ? 'Paused' : formatTime(activeSecs);
+}
+
 function saveTimer(eventName = '') {
+    lastSavedTotalSecs = totalSecs;
     let fd = new FormData();
-    fd.append('seconds', totalSecs);
+    fd.append('total_seconds', totalSecs);
+    fd.append('active_seconds', activeSecs);
     if (eventName) fd.append('event', eventName);
-    fetch('save_timer.php', { method: 'POST', body: fd });
+    fetch('save_timer.php', { method: 'POST', body: fd })
+        .then((response) => response.ok ? response.json() : null)
+        .then((data) => {
+            if (!data || !data.timer) return;
+            timerBaseSecs = Number(data.timer.base_seconds ?? timerBaseSecs);
+            activeStartedEpoch = Number(data.timer.started_epoch ?? activeStartedEpoch);
+            serverOffsetSecs = Number(data.server_time ?? currentServerEpoch()) - Math.floor(Date.now() / 1000);
+            lastSavedTotalSecs = Number(data.timer.total_seconds ?? totalSecs);
+        })
+        .catch(() => {});
 }
 
 ['mousemove', 'keydown', 'click', 'scroll', 'touchstart'].forEach((eventName) => {
@@ -169,13 +214,14 @@ setInterval(() => {
         saveTimer('auto_pause');
     }
     if (!paused) {
-        totalSecs++;
-        activeSecs++;
+        refreshTimerValues();
     }
-    document.getElementById('sessionTimer').innerText = formatTime(totalSecs);
-    document.getElementById('activeSessionTimer').innerText = paused ? 'Paused' : formatTime(activeSecs);
-    if (totalSecs % 30 === 0) saveTimer();
+    renderTimer();
+    if (!paused && totalSecs - lastSavedTotalSecs >= 30) saveTimer();
 }, 1000);
+
+refreshTimerValues();
+renderTimer();
 
 const weeklyChartData = <?= json_encode($weekly_data); ?>;
 const compactChart = window.matchMedia('(max-width: 640px)').matches;

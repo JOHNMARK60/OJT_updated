@@ -197,6 +197,7 @@ function status_badge($status) {
         'Rejected' => 'bg-red-100 text-red-700 ring-red-200',
         'active' => 'bg-green-100 text-green-700 ring-green-200',
         'inactive' => 'bg-slate-100 text-slate-600 ring-slate-200',
+        'archived' => 'bg-amber-100 text-amber-700 ring-amber-200',
     ];
     $class = $classes[$status] ?? 'bg-slate-100 text-slate-700 ring-slate-200';
     return '<span class="inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ring-1 ' . $class . '">' . h($status) . '</span>';
@@ -374,7 +375,7 @@ function profile_dropdown($role, $userName, $profilePic) {
 }
 
 function admin_header_search($active) {
-    if (!in_array($active, ['users', 'logs', 'audit'], true)) {
+    if (!in_array($active, ['users', 'archive', 'logs', 'audit'], true)) {
         return '';
     }
 
@@ -382,6 +383,7 @@ function admin_header_search($active) {
     $search = trim($_GET['search'] ?? '');
     $placeholders = [
         'users' => 'Search users...',
+        'archive' => 'Search archive...',
         'logs' => 'Search logs...',
         'audit' => 'Search audit logs...',
     ];
@@ -394,6 +396,10 @@ function admin_header_search($active) {
                 $hidden .= '<input type="hidden" name="' . h($key) . '" value="' . h($_GET[$key]) . '">';
             }
         }
+    }
+
+    if ($active === 'archive' && isset($_GET['role'])) {
+        $hidden .= '<input type="hidden" name="role" value="' . h($_GET['role']) . '">';
     }
 
     if ($active === 'logs' && isset($_GET['status'])) {
@@ -417,6 +423,7 @@ function dashboard_shell_start($role, $active, $title, $subtitle, $userName, $pr
     $links = $isAdmin ? [
         ['admin_dashboard.php', 'Dashboard', 'dashboard', 'dashboard'],
         ['user_management.php', 'Manage Users', 'users', 'users'],
+        ['archive_users.php', 'Archive Users', 'archive', 'history'],
         ['pending_logs.php', 'Pending Logs', 'logs', 'clipboard'],
         ['dtr_reports.php', 'DTR Reports', 'dtr', 'file'],
         ['audit_logs.php', 'Audit Logs', 'audit', 'shield'],

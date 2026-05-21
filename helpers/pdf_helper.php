@@ -109,11 +109,12 @@ function dtr_pdf_download($filename, array $student, $monthLabel, array $rows, $
     $headerH = $headerOneH + $headerTwoH;
     $rowH = 11.8;
     $totalH = 16;
+    $rowCount = max(1, count($rows));
     $widths = [30, 54, 54, 54, 54, 42, 58, 178];
     $tableW = array_sum($widths);
     $headerSplitY = $top - $headerOneH;
     $bodyTop = $top - $headerH;
-    $totalTop = $bodyTop - (31 * $rowH);
+    $totalTop = $bodyTop - ($rowCount * $rowH);
     $bottom = $totalTop - $totalH;
     $amStartX = $x + $widths[0];
     $pmEndX = $x + array_sum(array_slice($widths, 0, 5));
@@ -148,11 +149,11 @@ function dtr_pdf_download($filename, array $student, $monthLabel, array $rows, $
     $content .= pdf_cell_text($boundaries[3], $bodyTop + 5, $widths[3], 5.7, 'Arrival', 'F2');
     $content .= pdf_cell_text($boundaries[4], $bodyTop + 5, $widths[4], 5.7, 'Departure', 'F2');
 
-    for ($day = 1; $day <= 31; $day++) {
-        $rowTop = $bodyTop - (($day - 1) * $rowH);
+    foreach (array_values($rows) as $index => $row) {
+        $rowTop = $bodyTop - ($index * $rowH);
         $rowBottom = $rowTop - $rowH;
         $content .= pdf_line($x, $rowBottom, $x + $tableW, $rowBottom);
-        $row = $rows[$day] ?? [];
+        $day = $row['day'] ?? ($index + 1);
         $values = [
             $day,
             $row['am_in'] ?? '',

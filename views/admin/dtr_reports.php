@@ -3,6 +3,7 @@ session_start();
 require_once "../../config/database.php";
 require_once "../../helpers/auth_helper.php";
 require_once "../../helpers/ui_helper.php";
+require_once "../../helpers/dtr_helper.php";
 require_role('admin');
 
 $db = (new Database())->getConnection();
@@ -17,12 +18,10 @@ if ($requestedType === null && isset($_GET['status'])) {
 
 $official = $requestedType !== 'all';
 
-if (!preg_match('/^\d{4}-\d{2}$/', $month)) {
-    $month = date('Y-m');
-}
-$start = $month . '-01';
-$end = date('Y-m-t', strtotime($start));
-$daysInMonth = (int)date('t', strtotime($start));
+$bounds = dtr_month_bounds($month);
+$month = $bounds['month'];
+$start = $bounds['start'];
+$end = $bounds['end'];
 
 $students = $db->query("SELECT id, name, student_id, course, major FROM users WHERE role = 'student' AND deleted_at IS NULL ORDER BY name")->fetchAll(PDO::FETCH_ASSOC);
 
@@ -52,49 +51,13 @@ $stmt = $db->prepare("SELECT dl.*, u.name, u.student_id AS user_student_id, u.co
 $stmt->execute($params);
 $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-$logsByDay = [];
-foreach ($rows as $row) {
-    if ($selectedStudent) {
-        $logsByDay[(int)date('j', strtotime($row['log_date']))] = $row;
-    }
-}
-
-$sessions = [];
-if ($selectedStudent) {
-    $session_stmt = $db->prepare("SELECT DATE(login_time) log_day, MIN(login_time) first_login, MAX(COALESCE(logout_time, login_time)) last_logout
-        FROM activity_sessions
-        WHERE user_id = :uid AND DATE(login_time) BETWEEN :start AND :end
-        GROUP BY DATE(login_time)");
-    $session_stmt->execute([':uid' => $studentId, ':start' => $start, ':end' => $end]);
-    foreach ($session_stmt->fetchAll(PDO::FETCH_ASSOC) as $session) {
-        $sessions[(int)date('j', strtotime($session['log_day']))] = $session;
-    }
-}
-
 $total = array_sum(array_map(fn($row) => (float)$row['hours_rendered'], $rows));
 $dtrDays = [];
 $monthlyTotal = 0;
 if ($selectedStudent) {
-    for ($day = 1; $day <= 31; $day++) {
-        $log = $day <= $daysInMonth ? ($logsByDay[$day] ?? null) : null;
-        $session = $sessions[$day] ?? null;
-        $hours = $log ? (float)$log['hours_rendered'] : 0;
-        $monthlyTotal += $hours;
-        $firstLogin = $session ? date('h:i A', strtotime($session['first_login'])) : '';
-        $lastLogout = $session ? date('h:i A', strtotime($session['last_logout'])) : '';
-
-        $dtrDays[] = [
-            'day' => $day,
-            'date_label' => $day <= $daysInMonth ? date('M d, Y', strtotime($start . ' +' . ($day - 1) . ' days')) : 'Outside month',
-            'am_in' => $log['am_in'] ?? $firstLogin,
-            'am_out' => $log['am_out'] ?? '',
-            'pm_in' => $log['pm_in'] ?? '',
-            'pm_out' => $log['pm_out'] ?? $lastLogout,
-            'hours' => $hours,
-            'status' => $log['status'] ?? '',
-            'remarks' => $log['admin_comment'] ?? '',
-        ];
-    }
+    $studentDtr = build_dtr_month_rows($db, (int)$selectedStudent['id'], $month, $official);
+    $dtrDays = $studentDtr['rows'];
+    $monthlyTotal = $studentDtr['total'];
 }
 
 layout_head('Admin DTR Reports | OJT');
@@ -140,7 +103,7 @@ dashboard_shell_start('admin', 'dtr', 'DTR Reports', 'Filter, print, and export 
         <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
                 <h2 class="text-lg font-bold">DTR Records Summary</h2>
-                <p class="text-sm text-slate-500">Choose a student to print the official 1-31 day DTR form.</p>
+                <p class="text-sm text-slate-500">Choose a student to print the official monthly DTR form.</p>
             </div>
             <div class="text-right"><div class="text-xs uppercase text-slate-500">Total hours</div><div class="text-2xl font-bold"><?= number_format($total, 2); ?></div></div>
         </div>

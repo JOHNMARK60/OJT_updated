@@ -1,5 +1,6 @@
 <?php
 session_start();
+require_once __DIR__ . '/../../config/network_guard.php';
 ?>
 <!DOCTYPE html>
 <html lang="en">

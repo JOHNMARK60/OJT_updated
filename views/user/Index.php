@@ -1,5 +1,6 @@
 <?php
 session_start();
+require_once __DIR__ . '/../../config/network_guard.php';
 if (!isset($_SESSION['userID'])) {
     header("Location: ../user/login.php");
     exit;

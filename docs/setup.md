@@ -23,5 +23,6 @@ Run the SQL migrations against the `ojt_final` database before using the full sy
 
 - `migrations/001_ojt_system_improvements.sql`
 - `migrations/002_notifications.sql`
+- `migrations/003_timer_archive.sql`
 
-The notification helper also creates the notifications table automatically if it is missing, but running the migration is still recommended for a clean setup.
+The database connection now creates the `ojt_final` database and required core tables automatically if they are missing, then adds the timer/archive columns needed by newer features. Running the migrations is still recommended for a clean setup and for environments where you want schema changes applied explicitly.

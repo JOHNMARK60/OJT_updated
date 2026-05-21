@@ -9,13 +9,29 @@ csrf_bootstrap();
 
 $db = (new Database())->getConnection();
 $user_id = $_SESSION['user_id'];
+sync_activity_session_timer($db, $user_id);
+$log_date = $_GET['log_date'] ?? date('Y-m-d');
+$logDateObject = DateTime::createFromFormat('!Y-m-d', (string)$log_date);
+$dateErrors = DateTime::getLastErrors();
+$hasDateErrors = $dateErrors && ($dateErrors['warning_count'] > 0 || $dateErrors['error_count'] > 0);
+
+if (!$logDateObject || $hasDateErrors) {
+    $log_date = date('Y-m-d');
+} else {
+    $log_date = $logDateObject->format('Y-m-d');
+}
 
 $stmt = $db->prepare("SELECT rendered_seconds, name, profile_pic FROM users WHERE id = :uid");
 $stmt->execute([':uid' => $user_id]);
 $user_data = $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
 
-$seconds = (int)($user_data['rendered_seconds'] ?? 0);
+$seconds = activity_session_seconds_for_date($db, $user_id, $log_date);
 $auto_hours = round($seconds / 3600, 2);
+$daily_target_hours = 8.0;
+$target_difference = round($auto_hours - $daily_target_hours, 2);
+$target_status = $target_difference > 0
+    ? number_format($target_difference, 2) . 'h overtime'
+    : ($target_difference === 0.0 ? 'Target met' : number_format(abs($target_difference), 2) . 'h remaining');
 
 layout_head('Add Daily Log | OJT');
 dashboard_shell_start('student', 'add', 'Add Daily Log', 'Submit your activity for review using your current rendered hours.', $user_data['name'] ?? ($_SESSION['name'] ?? 'Student'), $user_data['profile_pic'] ?? null);
@@ -30,7 +46,7 @@ dashboard_shell_start('student', 'add', 'Add Daily Log', 'Submit your activity f
     <form action="../../controllers/user/save_log.php" method="POST" class="space-y-5" data-swal-confirm data-swal-title="Submit daily log?" data-swal-text="Your log will be sent to admin for review." data-swal-icon="question" data-swal-confirm-text="Submit log">
         <?= csrf_field(); ?>
         <label class="block text-sm font-semibold text-slate-700">Date of Activity
-            <input type="date" name="log_date" value="<?= h(date('Y-m-d')); ?>" required class="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-green-500">
+            <input type="date" name="log_date" id="logDate" value="<?= h($log_date); ?>" required class="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-green-500">
         </label>
 
         <label class="block text-sm font-semibold text-slate-700">Task Done / Activity
@@ -40,9 +56,9 @@ dashboard_shell_start('student', 'add', 'Add Daily Log', 'Submit your activity f
         <label class="block text-sm font-semibold text-slate-700">Hours Rendered
             <div class="mt-2 flex items-center gap-3 rounded-xl border border-green-100 bg-green-50 px-4 py-3 text-green-700">
                 <?= ui_icon('clock', 'h-5 w-5 shrink-0'); ?>
-                <input type="number" step="0.01" name="hours_rendered" value="<?= h($auto_hours); ?>" readonly class="w-full bg-transparent text-sm font-bold outline-none">
+                <input type="number" step="0.01" name="hours_rendered" id="hoursRendered" value="<?= h(number_format($auto_hours, 2, '.', '')); ?>" readonly class="w-full bg-transparent text-sm font-bold outline-none">
             </div>
-            <span class="mt-2 block text-xs text-slate-500">Based on your active session timer.</span>
+            <span id="dailyTargetNote" class="mt-2 block text-xs text-slate-500">Based on session time for <?= h(date('M d, Y', strtotime($log_date))); ?>. Daily target: <?= number_format($daily_target_hours, 2); ?>h, <?= h($target_status); ?>.</span>
         </label>
 
         <div class="flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:flex-wrap sm:justify-end">
@@ -51,5 +67,28 @@ dashboard_shell_start('student', 'add', 'Add Daily Log', 'Submit your activity f
         </div>
     </form>
 </section>
+
+<script>
+const logDateInput = document.getElementById('logDate');
+const hoursRenderedInput = document.getElementById('hoursRendered');
+const dailyTargetNote = document.getElementById('dailyTargetNote');
+
+function refreshDailyHours() {
+    if (!logDateInput?.value) return;
+
+    fetch('../../controllers/user/daily_hours.php?date=' + encodeURIComponent(logDateInput.value), {
+        headers: { 'Accept': 'application/json' }
+    })
+        .then((response) => response.ok ? response.json() : null)
+        .then((data) => {
+            if (!data) return;
+            hoursRenderedInput.value = data.hours;
+            dailyTargetNote.textContent = 'Based on session time for ' + data.date_label + '. Daily target: ' + data.target_hours + 'h, ' + data.status_label + '.';
+        })
+        .catch(() => {});
+}
+
+logDateInput?.addEventListener('change', refreshDailyHours);
+</script>
 
 <?php dashboard_shell_end(); ?>

@@ -1,4 +1,6 @@
 <?php
+require_once __DIR__ . '/../../config/network_guard.php';
+
 // I-set ang header para mahibalo ang browser nga JSON ang data
 header('Content-Type: application/json');
 

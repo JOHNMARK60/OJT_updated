@@ -1,7 +1,9 @@
 <?php
 session_start();
 require_once "../../config/database.php";
+require_once "../../helpers/auth_helper.php";
 require_once "../../helpers/ui_helper.php";
+require_role('student');
 
 if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'student') {
     header("Location: login.php");

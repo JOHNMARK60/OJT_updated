@@ -19,7 +19,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     $password = $_POST['password'];
 
     // 1. Pangitaon ang user gamit ang email
-    $query = "SELECT id, name, email, password, role FROM users WHERE email = :email AND deleted_at IS NULL AND COALESCE(status, 'active') = 'active' LIMIT 1";
+    $query = "SELECT id, name, email, password, role, status, deleted_at FROM users WHERE email = :email LIMIT 1";
     $stmt = $db->prepare($query);
     $stmt->bindParam(':email', $email);
     $stmt->execute();
@@ -29,6 +29,18 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
         // 2. I-verify ang hashed password (Dili kini pwede i-compare diretso)
         if (password_verify($password, $user['password'])) {
+            if (!empty($user['deleted_at']) || ($user['status'] ?? 'active') === 'archived') {
+                $_SESSION['error'] = "This account has been archived. Please contact the administrator.";
+                header("Location: ../../views/user/login.php");
+                exit();
+            }
+
+            if (($user['status'] ?? 'active') !== 'active') {
+                $_SESSION['error'] = "This account is inactive. Please contact the administrator.";
+                header("Location: ../../views/user/login.php");
+                exit();
+            }
+
             session_regenerate_id(true);
             
             // 3. I-set ang Session Data

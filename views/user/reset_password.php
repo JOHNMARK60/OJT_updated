@@ -1,5 +1,6 @@
 <?php
 session_start();
+require_once __DIR__ . '/../../config/network_guard.php';
 require_once __DIR__ . '/../../helpers/ui_helper.php';
 $token = $_GET['token'] ?? '';
 $error = $_SESSION['error'] ?? '';

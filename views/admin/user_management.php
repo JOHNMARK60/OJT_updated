@@ -38,9 +38,10 @@ if ($status !== 'All') {
 $stmt = $db->prepare("SELECT id, name, email, role, status, course, student_id FROM users WHERE " . implode(' AND ', $where) . " ORDER BY id DESC");
 $stmt->execute($params);
 $users = $stmt->fetchAll(PDO::FETCH_ASSOC);
+$archived_count = (int)$db->query("SELECT COUNT(*) FROM users WHERE deleted_at IS NOT NULL")->fetchColumn();
 
 layout_head('User Management | OJT');
-dashboard_shell_start('admin', 'users', 'User Management', 'Create, update, and remove student or administrator accounts.', $_SESSION['name'] ?? 'Administrator');
+dashboard_shell_start('admin', 'users', 'User Management', 'Create, update, and soft-delete student or administrator accounts.', $_SESSION['name'] ?? 'Administrator');
 ?>
 
 <form method="GET" class="mb-5 grid gap-3 rounded-2xl bg-white p-4 shadow-sm lg:grid-cols-[180px_180px_150px]">
@@ -64,7 +65,10 @@ dashboard_shell_start('admin', 'users', 'User Management', 'Create, update, and 
             <h2 class="flex items-center gap-2 text-base font-bold text-slate-900"><?= ui_icon('users', 'h-5 w-5 text-green-600'); ?>Users</h2>
             <p class="text-sm text-slate-500"><?= count($users); ?> account<?= count($users) === 1 ? '' : 's'; ?> found.</p>
         </div>
-        <button type="button" data-modal-target="createUserModal" class="rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white"><?= icon_label('plus', 'Add User'); ?></button>
+        <div class="flex flex-wrap gap-2">
+            <a href="archive_users.php" class="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700"><?= icon_label('history', 'Archive (' . $archived_count . ')'); ?></a>
+            <button type="button" data-modal-target="createUserModal" class="rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white"><?= icon_label('plus', 'Add User'); ?></button>
+        </div>
     </div>
     <div class="overflow-x-auto">
         <table class="min-w-[760px] text-left text-sm">
@@ -231,10 +235,13 @@ dashboard_shell_start('admin', 'users', 'User Management', 'Create, update, and 
             <h3 class="flex items-center gap-2 text-lg font-bold text-slate-900"><?= ui_icon('trash', 'h-5 w-5 text-red-600'); ?>Delete User</h3>
             <button type="button" data-modal-close class="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700"><?= ui_icon('x', 'h-5 w-5'); ?></button>
         </div>
-        <form method="POST" action="../../controllers/user/delete_user.php" class="p-6" data-swal-confirm data-swal-title="Delete this user?" data-swal-text="The account will be removed from active lists." data-swal-icon="warning" data-swal-confirm-text="Delete user" data-swal-confirm-color="#dc2626">
+        <form method="POST" action="../../controllers/user/delete_user.php" class="p-6" data-swal-confirm data-swal-title="Delete this user?" data-swal-text="This is a soft delete. The account will move to Archive Users and can be restored later." data-swal-icon="warning" data-swal-confirm-text="Delete user" data-swal-confirm-color="#dc2626">
             <?= csrf_field(); ?>
             <input type="hidden" name="id" value="<?= (int)$row['id']; ?>">
-            <p class="text-sm text-slate-600">Delete <span class="font-semibold text-slate-900"><?= h($row['name']); ?></span>? This will mark the account inactive and remove it from active lists.</p>
+            <p class="text-sm text-slate-600">Delete <span class="font-semibold text-slate-900"><?= h($row['name']); ?></span>? The account will be blocked from login and hidden from active user lists, but logs, timer sessions, files, and activities will remain untouched in Archive Users.</p>
+            <label class="mt-4 block text-sm font-semibold text-slate-700">Delete Reason
+                <textarea name="archive_reason" rows="3" class="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-red-500" placeholder="Optional reason for deleting"></textarea>
+            </label>
             <div class="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
                 <button type="button" data-modal-close class="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700"><?= icon_label('x', 'Cancel'); ?></button>
                 <button type="submit" class="rounded-xl bg-red-600 px-4 py-3 text-sm font-semibold text-white"><?= icon_label('trash', 'Delete User'); ?></button>

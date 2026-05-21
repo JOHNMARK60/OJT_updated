@@ -18,6 +18,8 @@ class User {
     public $course;
     public $major;
     public $status;
+    public $archived_by;
+    public $archive_reason;
 
     public function __construct($db) {
         $this->conn = $db;
@@ -73,8 +75,6 @@ class User {
     # READ ALL (Active Users Only)
     public function read() {
         try {
-            // Siguroha nga naay 'deleted_at' column sa imong database. 
-            // Kung wala, tangtanga ang 'WHERE deleted_at IS NULL'
             $query = "SELECT * FROM " . $this->table . " WHERE deleted_at IS NULL ORDER BY id DESC";
             $stmt = $this->conn->prepare($query);
             $stmt->execute();
@@ -134,18 +134,51 @@ class User {
     # DELETE (Soft Delete)
     public function delete() {
         try {
-            // Siguroha nga naay 'deleted_at' column sa imong database (DATETIME type)
-            $query = "UPDATE " . $this->table . " SET deleted_at = NOW(), status = 'inactive', updated_at = NOW() WHERE id = :id";
+            $query = "UPDATE " . $this->table . "
+                SET deleted_at = NOW(),
+                    archived_at = NOW(),
+                    archived_by = :archived_by,
+                    archive_reason = :archive_reason,
+                    status = 'archived',
+                    updated_at = NOW()
+                WHERE id = :id AND deleted_at IS NULL";
             $stmt = $this->conn->prepare($query);
             
             $decrypted_id = (is_numeric($this->id)) ? $this->id : (function_exists('decryptId') ? decryptId($this->id) : $this->id);
             
-            $stmt->bindParam(":id", $decrypted_id);
-            $stmt->execute();
+            $stmt->execute([
+                ':id' => $decrypted_id,
+                ':archived_by' => $this->archived_by ?: null,
+                ':archive_reason' => $this->archive_reason ?: null,
+            ]);
 
             return [
                 "status" => $stmt->rowCount() > 0,
-                "message" => $stmt->rowCount() > 0 ? "User deleted successfully!" : "No user found!"
+                "message" => $stmt->rowCount() > 0 ? "User deleted successfully!" : "No active user found!"
+            ];
+        } catch (Throwable $th) {
+            return ["status" => false, "message" => $th->getMessage()];
+        }
+    }
+
+    public function restore() {
+        try {
+            $query = "UPDATE " . $this->table . "
+                SET deleted_at = NULL,
+                    archived_at = NULL,
+                    archived_by = NULL,
+                    archive_reason = NULL,
+                    status = 'active',
+                    updated_at = NOW()
+                WHERE id = :id AND deleted_at IS NOT NULL";
+            $stmt = $this->conn->prepare($query);
+
+            $decrypted_id = (is_numeric($this->id)) ? $this->id : (function_exists('decryptId') ? decryptId($this->id) : $this->id);
+            $stmt->execute([':id' => $decrypted_id]);
+
+            return [
+                "status" => $stmt->rowCount() > 0,
+                "message" => $stmt->rowCount() > 0 ? "User restored successfully!" : "No archived user found!"
             ];
         } catch (Throwable $th) {
             return ["status" => false, "message" => $th->getMessage()];

@@ -3,6 +3,7 @@ session_start();
 require_once "../../config/database.php";
 require_once "../../helpers/auth_helper.php";
 require_once "../../helpers/ui_helper.php";
+require_once "../../helpers/dtr_helper.php";
 
 require_role('student');
 
@@ -11,59 +12,20 @@ $user_id = $_SESSION['user_id'];
 $month = $_GET['month'] ?? date('Y-m');
 $official = ($_GET['type'] ?? 'official') !== 'all';
 
-if (!preg_match('/^\d{4}-\d{2}$/', $month)) {
-    $month = date('Y-m');
-}
-
-$start = $month . '-01';
-$daysInMonth = (int)date('t', strtotime($start));
-$end = date('Y-m-t', strtotime($start));
-
 $stmt_user = $db->prepare("SELECT * FROM users WHERE id = :uid");
 $stmt_user->execute([':uid' => $user_id]);
 $user = $stmt_user->fetch(PDO::FETCH_ASSOC) ?: [];
 
-$statusSql = $official ? "AND status = 'Approved'" : "";
-$stmt = $db->prepare("SELECT * FROM daily_logs WHERE user_id = :uid AND log_date BETWEEN :start AND :end $statusSql ORDER BY log_date ASC");
-$stmt->execute([':uid' => $user_id, ':start' => $start, ':end' => $end]);
-$logs = [];
-foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $log) {
-    $logs[(int)date('j', strtotime($log['log_date']))] = $log;
-}
-
-$session_stmt = $db->prepare("SELECT DATE(login_time) log_day, MIN(login_time) first_login, MAX(COALESCE(logout_time, login_time)) last_logout
-    FROM activity_sessions
-    WHERE user_id = :uid AND DATE(login_time) BETWEEN :start AND :end
-    GROUP BY DATE(login_time)");
-$session_stmt->execute([':uid' => $user_id, ':start' => $start, ':end' => $end]);
-$sessions = [];
-foreach ($session_stmt->fetchAll(PDO::FETCH_ASSOC) as $session) {
-    $sessions[(int)date('j', strtotime($session['log_day']))] = $session;
-}
-
-$dtrDays = [];
-$total = 0;
-for ($day = 1; $day <= 31; $day++) {
-    $log = $day <= $daysInMonth ? ($logs[$day] ?? null) : null;
-    $session = $sessions[$day] ?? null;
-    $hours = $log ? (float)$log['hours_rendered'] : 0;
-    $total += $hours;
-    $firstLogin = $session ? date('h:i A', strtotime($session['first_login'])) : '';
-    $lastLogout = $session ? date('h:i A', strtotime($session['last_logout'])) : '';
-
-    $dtrDays[] = [
-        'day' => $day,
-        'date_label' => $day <= $daysInMonth ? date('M d, Y', strtotime($start . ' +' . ($day - 1) . ' days')) : 'Outside month',
-        'am_in' => $log['am_in'] ?? $firstLogin,
-        'am_out' => $log['am_out'] ?? '',
-        'pm_in' => $log['pm_in'] ?? '',
-        'pm_out' => $log['pm_out'] ?? $lastLogout,
-        'hours' => $hours,
-        'status' => $log['status'] ?? '',
-        'remarks' => $log['admin_comment'] ?? '',
-        'has_log' => (bool)$log,
-    ];
-}
+$dtr = build_dtr_month_rows($db, $user_id, $month, $official);
+$month = $dtr['month'];
+$start = $dtr['start'];
+$end = $dtr['end'];
+$dtrDays = $dtr['rows'];
+$total = $dtr['total'];
+$dailyTargetHours = $dtr['daily_target_hours'];
+$loggedDays = $dtr['logged_days'];
+$targetMetDays = $dtr['target_met_days'];
+$targetRemainingTotal = $dtr['target_remaining_total'];
 
 layout_head('DTR Report | OJT');
 dashboard_shell_start('student', 'dtr', 'Daily Time Record', 'Print or export your official OJT DTR.', $user['name'] ?? 'Student', $user['profile_pic'] ?? null);
@@ -105,6 +67,18 @@ dashboard_shell_start('student', 'dtr', 'Daily Time Record', 'Print or export yo
                 <div class="mt-1 text-xl font-bold text-slate-900"><?= number_format($total, 2); ?></div>
             </div>
             <div class="rounded-xl bg-slate-50 p-3">
+                <div class="text-xs font-semibold uppercase text-slate-500">Daily Target</div>
+                <div class="mt-1 text-xl font-bold text-slate-900"><?= number_format($dailyTargetHours, 2); ?>h</div>
+            </div>
+            <div class="rounded-xl bg-slate-50 p-3">
+                <div class="text-xs font-semibold uppercase text-slate-500">Target Met</div>
+                <div class="mt-1 text-xl font-bold text-slate-900"><?= (int)$targetMetDays; ?>/<?= (int)$loggedDays; ?></div>
+            </div>
+            <div class="rounded-xl bg-slate-50 p-3">
+                <div class="text-xs font-semibold uppercase text-slate-500">Remaining</div>
+                <div class="mt-1 text-xl font-bold text-slate-900"><?= number_format($targetRemainingTotal, 2); ?>h</div>
+            </div>
+            <div class="rounded-xl bg-slate-50 p-3">
                 <div class="text-xs font-semibold uppercase text-slate-500">Report Type</div>
                 <div class="mt-1 text-sm font-bold text-slate-900"><?= $official ? 'Official' : 'All Logs'; ?></div>
             </div>
@@ -132,9 +106,10 @@ dashboard_shell_start('student', 'dtr', 'Daily Time Record', 'Print or export yo
                     </div>
                 </div>
                 <div class="mt-3 flex items-center justify-between rounded-xl bg-green-50 px-3 py-2 text-sm">
-                    <span class="font-semibold text-green-700">Hours</span>
-                    <span class="font-bold text-green-900"><?= $item['hours'] ? number_format($item['hours'], 2) : '0.00'; ?></span>
+                    <span class="font-semibold text-green-700">Hours / Target</span>
+                    <span class="font-bold text-green-900"><?= h($item['hours_target']); ?></span>
                 </div>
+                <div class="mt-2 text-right text-xs font-semibold <?= h($item['target_class']); ?>"><?= h($item['target_label']); ?></div>
                 <?php if ($item['remarks'] !== ''): ?>
                     <p class="mt-3 text-sm text-slate-600"><?= h($item['remarks']); ?></p>
                 <?php endif; ?>
@@ -148,6 +123,7 @@ dashboard_shell_start('student', 'dtr', 'Daily Time Record', 'Print or export yo
         <div class="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">OJT Attendance Monitoring System</div>
         <h2 class="mt-1 text-2xl font-extrabold uppercase text-slate-950">Daily Time Record</h2>
         <p class="text-sm text-slate-600">For the month of <?= h(date('F Y', strtotime($start))); ?></p>
+        <p class="text-xs text-slate-500">Daily target: <?= number_format($dailyTargetHours, 2); ?> hours</p>
     </div>
 
     <div class="mt-8 grid gap-x-8 gap-y-3 text-xs sm:grid-cols-2 sm:text-sm">
@@ -163,7 +139,7 @@ dashboard_shell_start('student', 'dtr', 'Daily Time Record', 'Print or export yo
                 <th rowspan="2" class="border border-slate-900 p-1.5">Day</th>
                 <th colspan="2" class="border border-slate-900 p-1.5">AM</th>
                 <th colspan="2" class="border border-slate-900 p-1.5">PM</th>
-                <th rowspan="2" class="border border-slate-900 p-1.5">Hours</th>
+                <th rowspan="2" class="border border-slate-900 p-1.5">Hours / Target</th>
                 <th rowspan="2" class="border border-slate-900 p-1.5">Status</th>
                 <th rowspan="2" class="border border-slate-900 p-1.5">Remarks</th>
             </tr>
@@ -182,7 +158,7 @@ dashboard_shell_start('student', 'dtr', 'Daily Time Record', 'Print or export yo
                     <td class="border border-slate-900 p-1 text-center"><?= h($item['am_out']); ?></td>
                     <td class="border border-slate-900 p-1 text-center"><?= h($item['pm_in']); ?></td>
                     <td class="border border-slate-900 p-1 text-center"><?= h($item['pm_out']); ?></td>
-                    <td class="border border-slate-900 p-1 text-center font-semibold"><?= $item['hours'] ? number_format($item['hours'], 2) : ''; ?></td>
+                    <td class="border border-slate-900 p-1 text-center font-semibold"><?= $item['has_log'] ? h($item['hours_target']) : ''; ?></td>
                     <td class="border border-slate-900 p-1 text-center"><?= h($item['status']); ?></td>
                     <td class="border border-slate-900 p-1"><?= h($item['remarks']); ?></td>
                 </tr>
