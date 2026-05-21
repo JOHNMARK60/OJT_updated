@@ -493,6 +493,24 @@ migrations/003_timer_archive.sql
 
 The `Database` class also creates the core database tables automatically when the application connects.
 
+## Transfer Notes
+
+When transferring the system to another laptop, the application files and database relationships will transfer through this project and the migrations. The exact visual arrangement of the ERD in phpMyAdmin Designer is stored separately in phpMyAdmin's own configuration database.
+
+If the ERD opens but the tables are scattered, run this file in phpMyAdmin SQL:
+
+```text
+docs/phpmyadmin_erd_layout.sql
+```
+
+After running it, open:
+
+```text
+phpMyAdmin -> ojt_final -> Designer
+```
+
+The saved page named `ojt_final` will arrange the tables again.
+
 ## Security Notes
 
 - Change the default admin password before real use.
