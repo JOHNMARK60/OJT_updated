@@ -99,24 +99,46 @@ if (!function_exists('dtr_activity_session_attendance_fields')) {
             return $fields;
         }
 
-        $stmt = $db->prepare("SELECT login_time, logout_time
+        $start = $dateObject->format('Y-m-d 00:00:00');
+        $end = $dateObject->modify('+1 day')->format('Y-m-d 00:00:00');
+
+        $stmt = $db->prepare("SELECT
+                GREATEST(login_time, :start_at) AS interval_start,
+                CASE
+                    WHEN logout_time IS NOT NULL OR COALESCE(status, 'active') = 'paused' THEN LEAST(
+                        CASE
+                            WHEN logout_time IS NOT NULL THEN logout_time
+                            ELSE COALESCE(pause_time, updated_at, NOW())
+                        END,
+                        DATE_SUB(:end_at, INTERVAL 1 SECOND)
+                    )
+                    ELSE NULL
+                END AS interval_end
             FROM activity_sessions
             WHERE user_id = :uid
-                AND DATE(login_time) = :log_date
                 AND COALESCE(status, 'active') <> 'duplicate_closed'
+                AND login_time < :end_at_filter
+                AND CASE
+                        WHEN logout_time IS NOT NULL THEN logout_time
+                        WHEN COALESCE(status, 'active') = 'paused' THEN COALESCE(pause_time, updated_at, NOW())
+                        ELSE NOW()
+                    END > :start_at_filter
             ORDER BY login_time ASC, id ASC");
         $stmt->execute([
             ':uid' => (int)$userId,
-            ':log_date' => $dateObject->format('Y-m-d'),
+            ':start_at' => $start,
+            ':end_at' => $end,
+            ':start_at_filter' => $start,
+            ':end_at_filter' => $end,
         ]);
 
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $session) {
-            if (!empty($session['login_time'])) {
-                dtr_place_time($fields, $session['login_time'], 'in', false, $format);
+            if (!empty($session['interval_start'])) {
+                dtr_place_time($fields, $session['interval_start'], 'in', false, $format);
             }
 
-            if (!empty($session['logout_time'])) {
-                dtr_place_time($fields, $session['logout_time'], 'out', true, $format);
+            if (!empty($session['interval_end'])) {
+                dtr_place_time($fields, $session['interval_end'], 'out', true, $format);
             }
         }
 

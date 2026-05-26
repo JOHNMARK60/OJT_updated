@@ -166,6 +166,15 @@ function db_current_epoch(PDO $db) {
     }
 }
 
+function db_current_date(PDO $db) {
+    try {
+        $date = (string)$db->query("SELECT CURDATE()")->fetchColumn();
+        return $date !== '' ? $date : date('Y-m-d');
+    } catch (Throwable $e) {
+        return date('Y-m-d');
+    }
+}
+
 function activity_session_elapsed_seconds(array $session) {
     $durationSeconds = max(0, (int)($session['duration_seconds'] ?? 0));
     if (($session['status'] ?? 'active') === 'paused') {
@@ -351,25 +360,36 @@ function activity_session_seconds_for_date(PDO $db, $userId, $date) {
         return 0;
     }
 
-    $stmt = $db->prepare("SELECT COALESCE(SUM(
-            CASE
-                WHEN logout_time IS NULL AND COALESCE(status, 'active') = 'active'
-                    THEN COALESCE(duration_seconds, 0) + GREATEST(0, COALESCE(TIMESTAMPDIFF(SECOND, COALESCE(resume_time, login_time), NOW()), 0))
-                WHEN logout_time IS NULL AND COALESCE(status, 'active') = 'paused'
-                    THEN COALESCE(duration_seconds, 0)
-                ELSE GREATEST(
-                    COALESCE(duration_seconds, 0),
-                    0
-                )
-            END
-        ), 0) AS total_seconds
+    $start = $dateObject->format('Y-m-d 00:00:00');
+    $end = $dateObject->modify('+1 day')->format('Y-m-d 00:00:00');
+
+    $stmt = $db->prepare("SELECT COALESCE(SUM(GREATEST(0, TIMESTAMPDIFF(
+            SECOND,
+            GREATEST(login_time, :start_at),
+            LEAST(
+                CASE
+                    WHEN logout_time IS NOT NULL THEN logout_time
+                    WHEN COALESCE(status, 'active') = 'paused' THEN COALESCE(pause_time, updated_at, NOW())
+                    ELSE NOW()
+                END,
+                :end_at
+            )
+        ))), 0) AS total_seconds
         FROM activity_sessions
         WHERE user_id = :uid
-            AND DATE(login_time) = :log_date
-            AND COALESCE(status, 'active') <> 'duplicate_closed'");
+            AND COALESCE(status, 'active') <> 'duplicate_closed'
+            AND login_time < :end_at_filter
+            AND CASE
+                    WHEN logout_time IS NOT NULL THEN logout_time
+                    WHEN COALESCE(status, 'active') = 'paused' THEN COALESCE(pause_time, updated_at, NOW())
+                    ELSE NOW()
+                END > :start_at_filter");
     $stmt->execute([
         ':uid' => $userId,
-        ':log_date' => $dateObject->format('Y-m-d'),
+        ':start_at' => $start,
+        ':end_at' => $end,
+        ':start_at_filter' => $start,
+        ':end_at_filter' => $end,
     ]);
 
     return max(0, (int)$stmt->fetchColumn());

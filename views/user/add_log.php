@@ -10,13 +10,14 @@ csrf_bootstrap();
 $db = (new Database())->getConnection();
 $user_id = $_SESSION['user_id'];
 sync_activity_session_timer($db, $user_id);
-$log_date = $_GET['log_date'] ?? date('Y-m-d');
+$today = db_current_date($db);
+$log_date = $_GET['log_date'] ?? $today;
 $logDateObject = DateTime::createFromFormat('!Y-m-d', (string)$log_date);
 $dateErrors = DateTime::getLastErrors();
 $hasDateErrors = $dateErrors && ($dateErrors['warning_count'] > 0 || $dateErrors['error_count'] > 0);
 
 if (!$logDateObject || $hasDateErrors) {
-    $log_date = date('Y-m-d');
+    $log_date = $today;
 } else {
     $log_date = $logDateObject->format('Y-m-d');
 }
@@ -89,6 +90,8 @@ function refreshDailyHours() {
 }
 
 logDateInput?.addEventListener('change', refreshDailyHours);
+refreshDailyHours();
+setInterval(refreshDailyHours, 30000);
 </script>
 
 <?php dashboard_shell_end(); ?>

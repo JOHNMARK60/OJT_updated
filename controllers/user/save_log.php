@@ -18,7 +18,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
     $user_id = $_SESSION['user_id'];
 
-    $log_date = $_POST['log_date'] ?? date('Y-m-d');
+    $log_date = $_POST['log_date'] ?? db_current_date($db);
     $activity = $_POST['task_done'];
     $logDateObject = DateTime::createFromFormat('!Y-m-d', (string)$log_date);
     $dateErrors = DateTime::getLastErrors();

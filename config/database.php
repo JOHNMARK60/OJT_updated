@@ -1,6 +1,11 @@
 <?php
 require_once __DIR__ . '/network_guard.php';
 
+$appTimezone = getenv('APP_TIMEZONE') ?: 'Asia/Singapore';
+if (function_exists('date_default_timezone_set')) {
+    date_default_timezone_set($appTimezone);
+}
+
 class Database {
     private $host = "localhost";
     private $db_name = "ojt_final";
@@ -17,11 +22,31 @@ class Database {
 
             $this->conn = new PDO("mysql:host=" . $this->host . ";dbname=" . $this->db_name . ";charset=utf8mb4", $this->username, $this->password);
             $this->conn->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+            $this->configureConnectionTimezone();
             $this->ensureSchema();
         } catch(PDOException $exception) {
             echo "Connection error: " . $exception->getMessage();
         }
         return $this->conn;
+    }
+
+    private function configureConnectionTimezone() {
+        if (!$this->conn instanceof PDO) {
+            return;
+        }
+
+        $timezoneName = getenv('APP_TIMEZONE') ?: 'Asia/Singapore';
+        try {
+            $timezone = new DateTimeZone($timezoneName);
+            $now = new DateTime('now', $timezone);
+            $offset = $timezone->getOffset($now);
+            $hours = intdiv(abs($offset), 3600);
+            $minutes = intdiv(abs($offset) % 3600, 60);
+            $sign = $offset >= 0 ? '+' : '-';
+            $this->conn->exec("SET time_zone = " . $this->conn->quote(sprintf('%s%02d:%02d', $sign, $hours, $minutes)));
+        } catch (Throwable $e) {
+            $this->conn->exec("SET time_zone = '+08:00'");
+        }
     }
 
     private function ensureSchema() {

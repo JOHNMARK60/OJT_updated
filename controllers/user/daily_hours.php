@@ -9,13 +9,14 @@ require_role('student');
 
 $db = (new Database())->getConnection();
 $userId = (int)($_SESSION['user_id'] ?? 0);
-$date = $_GET['date'] ?? date('Y-m-d');
+$today = db_current_date($db);
+$date = $_GET['date'] ?? $today;
 $dateObject = DateTime::createFromFormat('!Y-m-d', (string)$date);
 $dateErrors = DateTime::getLastErrors();
 $hasDateErrors = $dateErrors && ($dateErrors['warning_count'] > 0 || $dateErrors['error_count'] > 0);
 
 if (!$dateObject || $hasDateErrors) {
-    $dateObject = new DateTime('today');
+    $dateObject = DateTime::createFromFormat('!Y-m-d', $today) ?: new DateTime('today');
 }
 
 sync_activity_session_timer($db, $userId);
