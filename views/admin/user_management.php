@@ -4,11 +4,15 @@ require_once "../../config/database.php";
 require_once "../../helpers/auth_helper.php";
 require_once "../../helpers/csrf_helper.php";
 require_once "../../helpers/ui_helper.php";
+require_once "../../helpers/course_helper.php";
 
 require_role('admin');
 csrf_bootstrap();
 
 $db = (new Database())->getConnection();
+ensure_courses_table($db);
+$courseOptions = course_options($db, true);
+$courseLabels = course_labels_by_value($db);
 $search = trim($_GET['search'] ?? '');
 $role = $_GET['role'] ?? 'All';
 $status = $_GET['status'] ?? 'All';
@@ -16,7 +20,7 @@ $status = $_GET['status'] ?? 'All';
 if (!in_array($role, ['All', 'student', 'admin'], true)) {
     $role = 'All';
 }
-if (!in_array($status, ['All', 'active', 'inactive'], true)) {
+if (!in_array($status, ['All', 'approved', 'pending', 'rejected', 'active', 'inactive'], true)) {
     $status = 'All';
 }
 
@@ -52,7 +56,7 @@ dashboard_shell_start('admin', 'users', 'User Management', 'Create, update, and 
         <?php endforeach; ?>
     </select>
     <select name="status" class="rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-green-500">
-        <?php foreach (['All' => 'All Statuses', 'active' => 'Active', 'inactive' => 'Inactive'] as $value => $label): ?>
+        <?php foreach (['All' => 'All Statuses', 'approved' => 'Approved', 'pending' => 'Pending', 'rejected' => 'Rejected', 'active' => 'Active (Legacy)', 'inactive' => 'Inactive'] as $value => $label): ?>
             <option value="<?= h($value); ?>" <?= $status === $value ? 'selected' : ''; ?>><?= h($label); ?></option>
         <?php endforeach; ?>
     </select>
@@ -66,6 +70,8 @@ dashboard_shell_start('admin', 'users', 'User Management', 'Create, update, and 
             <p class="text-sm text-slate-500"><?= count($users); ?> account<?= count($users) === 1 ? '' : 's'; ?> found.</p>
         </div>
         <div class="flex flex-wrap gap-2">
+            <a href="pending_users.php" class="rounded-xl border border-yellow-200 bg-yellow-50 px-4 py-2 text-sm font-semibold text-yellow-700"><?= icon_label('shield', 'Approvals'); ?></a>
+            <a href="course_management.php" class="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700"><?= icon_label('graduation', 'Courses'); ?></a>
             <a href="archive_users.php" class="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700"><?= icon_label('history', 'Archive (' . $archived_count . ')'); ?></a>
             <button type="button" data-modal-target="createUserModal" class="rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white"><?= icon_label('plus', 'Add User'); ?></button>
         </div>
@@ -95,7 +101,7 @@ dashboard_shell_start('admin', 'users', 'User Management', 'Create, update, and 
                         <td class="px-6 py-4"><?= h(ucfirst($row['role'])); ?></td>
                         <td class="px-6 py-4"><?= status_badge($row['status'] ?? 'active'); ?></td>
                         <td class="px-6 py-4">
-                            <div class="text-slate-700"><?= h($row['course'] ?: 'Not set'); ?></div>
+                            <div class="text-slate-700"><?= h($courseLabels[$row['course']] ?? ($row['course'] ?: 'Not set')); ?></div>
                             <div class="text-xs text-slate-500"><?= h($row['student_id'] ?: 'No student ID'); ?></div>
                         </td>
                         <td class="px-6 py-4">
@@ -124,7 +130,7 @@ dashboard_shell_start('admin', 'users', 'User Management', 'Create, update, and 
             </div>
             <button type="button" data-modal-close class="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700"><?= ui_icon('x', 'h-5 w-5'); ?></button>
         </div>
-        <form method="POST" action="../../controllers/user/create.php" class="grid gap-4 p-6 md:grid-cols-2" data-swal-confirm data-swal-title="Create account?" data-swal-text="This will add the user to the system." data-swal-icon="question" data-swal-confirm-text="Create account">
+        <form method="POST" action="../../controllers/user/create.php" enctype="multipart/form-data" class="grid gap-4 p-6 md:grid-cols-2" data-swal-confirm data-swal-title="Create account?" data-swal-text="This will add the user to the system." data-swal-icon="question" data-swal-confirm-text="Create account">
             <?= csrf_field(); ?>
             <input type="hidden" name="return_to" value="../../views/admin/user_management.php">
             <label class="text-sm font-semibold text-slate-700">Full Name
@@ -141,6 +147,10 @@ dashboard_shell_start('admin', 'users', 'User Management', 'Create, update, and 
             </label>
             <label class="text-sm font-semibold text-slate-700">Student ID
                 <input type="text" name="student_id" class="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-green-500" placeholder="Optional for admins">
+            </label>
+            <label class="text-sm font-semibold text-slate-700">Student ID Picture
+                <input type="file" name="student_id_image" id="createStudentIdImage" accept=".jpg,.jpeg,.png,image/jpeg,image/png" class="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none file:mr-3 file:rounded-lg file:border-0 file:bg-green-50 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-green-700">
+                <span class="mt-1 block text-xs font-medium text-slate-500">Required for student accounts. JPG or PNG only, up to 3MB.</span>
             </label>
             <label class="text-sm font-semibold text-slate-700">Contact Number
                 <input type="text" name="contact" class="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-green-500" placeholder="09171234567">
@@ -161,12 +171,10 @@ dashboard_shell_start('admin', 'users', 'User Management', 'Create, update, and 
             <label class="text-sm font-semibold text-slate-700">Course
                 <select name="course" id="createCourseSelect" required class="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-green-500">
                     <option value="">Select course</option>
-                    <option value="IT">Information Technology</option>
-                    <option value="ENGINEERING">Engineering</option>
-                    <option value="EDUC">Education</option>
-                    <option value="BIT">BIT</option>
-                    <option value="FHTM">FHTM</option>
-                    <option value="CRIMINOLOGY">Criminology</option>
+                    <?php foreach ($courseOptions as $course): ?>
+                        <?php $value = course_option_value($course); ?>
+                        <option value="<?= h($value); ?>"><?= h(course_display_label($course)); ?></option>
+                    <?php endforeach; ?>
                 </select>
             </label>
             <label class="text-sm font-semibold text-slate-700">Major / Specialization
@@ -216,7 +224,10 @@ dashboard_shell_start('admin', 'users', 'User Management', 'Create, update, and 
             </label>
             <label class="text-sm font-semibold text-slate-700">Status
                 <select name="status" class="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-green-500">
-                    <option value="active" <?= ($row['status'] ?? 'active') === 'active' ? 'selected' : ''; ?>>Active</option>
+                    <option value="approved" <?= ($row['status'] ?? 'active') === 'approved' ? 'selected' : ''; ?>>Approved</option>
+                    <option value="pending" <?= ($row['status'] ?? 'active') === 'pending' ? 'selected' : ''; ?>>Pending</option>
+                    <option value="rejected" <?= ($row['status'] ?? 'active') === 'rejected' ? 'selected' : ''; ?>>Rejected</option>
+                    <option value="active" <?= ($row['status'] ?? 'active') === 'active' ? 'selected' : ''; ?>>Active (Legacy)</option>
                     <option value="inactive" <?= ($row['status'] ?? 'active') === 'inactive' ? 'selected' : ''; ?>>Inactive</option>
                 </select>
             </label>
@@ -312,6 +323,7 @@ const createMajors = {
 const createRoleSelect = document.getElementById('createRoleSelect');
 const createCourseSelect = document.getElementById('createCourseSelect');
 const createMajorSelect = document.getElementById('createMajorSelect');
+const createStudentIdImage = document.getElementById('createStudentIdImage');
 
 function populateCreateMajors() {
     if (!createCourseSelect || !createMajorSelect) return;
@@ -339,9 +351,11 @@ function syncCreateStudentFields() {
     const isStudent = createRoleSelect.value === 'student';
     createCourseSelect.disabled = !isStudent;
     createCourseSelect.required = isStudent;
+    if (createStudentIdImage) createStudentIdImage.required = isStudent;
 
     if (!isStudent) {
         createCourseSelect.value = '';
+        if (createStudentIdImage) createStudentIdImage.value = '';
         createMajorSelect.innerHTML = '<option value="">Select major</option>';
         createMajorSelect.disabled = true;
         createMajorSelect.required = false;

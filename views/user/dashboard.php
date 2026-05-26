@@ -3,7 +3,6 @@ session_start();
 require_once "../../config/database.php";
 require_once "../../helpers/auth_helper.php";
 require_once "../../helpers/ui_helper.php";
-$app_config = require "../../config/app.php";
 require_role('student');
 
 if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'student') {
@@ -72,7 +71,7 @@ dashboard_shell_start('student', 'dashboard', 'Student Dashboard', 'Track your O
     <div class="rounded-2xl bg-slate-900 p-5 text-white shadow-sm">
         <p class="text-xs font-semibold uppercase tracking-wide text-slate-300">Active Session</p>
         <p id="activeSessionTimer" class="mt-2 flex items-center gap-2 font-mono text-2xl font-bold"><?= ui_icon('clock', 'h-6 w-6 text-green-300'); ?><?= h($initial_active_label); ?></p>
-        <p class="mt-1 text-xs text-slate-400">Saved every 30 seconds</p>
+        <p class="mt-1 text-xs text-slate-400">Runs until you click Time-Out</p>
     </div>
 </section>
 
@@ -108,6 +107,10 @@ dashboard_shell_start('student', 'dashboard', 'Student Dashboard', 'Track your O
                 <a href="view_logs.php" class="rounded-xl border border-slate-200 px-4 py-3 text-center text-sm font-semibold text-slate-700"><?= icon_label('history', 'View History'); ?></a>
                 <a href="dtr.php" class="rounded-xl border border-slate-200 px-4 py-3 text-center text-sm font-semibold text-slate-700"><?= icon_label('print', 'Print DTR'); ?></a>
                 <a href="account_settings.php" class="rounded-xl border border-slate-200 px-4 py-3 text-center text-sm font-semibold text-slate-700"><?= icon_label('settings', 'Edit Profile'); ?></a>
+                <form method="POST" action="../../controllers/user/time_out.php" data-swal-confirm data-swal-title="Are you sure you want to time out?" data-swal-text="Your current OJT time will stop." data-swal-icon="warning" data-swal-confirm-text="Time Out" data-swal-confirm-color="#dc2626">
+                    <?= csrf_field(); ?>
+                    <button type="submit" class="w-full rounded-xl bg-red-600 px-4 py-3 text-center text-sm font-semibold text-white"><?= icon_label('logout', 'Logout / Time-Out'); ?></button>
+                </form>
             </div>
         </div>
     </div>
@@ -156,9 +159,6 @@ let serverOffsetSecs = <?= (int)$server_now_epoch; ?> - Math.floor(Date.now() / 
 let totalSecs = <?= (int)$initial_seconds; ?>;
 let activeSecs = <?= (int)$initial_active_seconds; ?>;
 let lastSavedTotalSecs = totalSecs;
-let paused = false;
-let idleSecs = 0;
-const idlePauseAt = <?= (int)$app_config['idle_timeout_seconds']; ?>;
 
 function formatTime(value) {
     let h = Math.floor(value / 3600), m = Math.floor((value % 3600) / 60), s = value % 60;
@@ -176,7 +176,7 @@ function refreshTimerValues() {
 
 function renderTimer() {
     document.getElementById('sessionTimer').innerText = formatTime(totalSecs);
-    document.getElementById('activeSessionTimer').innerText = paused ? 'Paused' : formatTime(activeSecs);
+    document.getElementById('activeSessionTimer').innerText = formatTime(activeSecs);
 }
 
 function saveTimer(eventName = '') {
@@ -197,27 +197,10 @@ function saveTimer(eventName = '') {
         .catch(() => {});
 }
 
-['mousemove', 'keydown', 'click', 'scroll', 'touchstart'].forEach((eventName) => {
-    window.addEventListener(eventName, () => {
-        idleSecs = 0;
-        if (paused) {
-            paused = false;
-            saveTimer('resume');
-        }
-    }, { passive: true });
-});
-
 setInterval(() => {
-    idleSecs++;
-    if (idleSecs >= idlePauseAt && !paused) {
-        paused = true;
-        saveTimer('auto_pause');
-    }
-    if (!paused) {
-        refreshTimerValues();
-    }
+    refreshTimerValues();
     renderTimer();
-    if (!paused && totalSecs - lastSavedTotalSecs >= 30) saveTimer();
+    if (totalSecs - lastSavedTotalSecs >= 30) saveTimer();
 }, 1000);
 
 refreshTimerValues();

@@ -33,7 +33,7 @@ if ($id !== null && $id !== '') {
         $targetRole = $targetUser['role'] ?? null;
 
         if ($targetRole === 'admin') {
-            $count = $db->query("SELECT COUNT(*) FROM users WHERE role = 'admin' AND deleted_at IS NULL AND COALESCE(status, 'active') = 'active'")->fetchColumn();
+            $count = $db->query("SELECT COUNT(*) FROM users WHERE role = 'admin' AND deleted_at IS NULL AND COALESCE(status, 'active') IN ('active', 'approved')")->fetchColumn();
             if ((int)$count <= 1) {
                 $_SESSION['error_msg'] = "Cannot delete the last active admin.";
                 header("Location: ../../views/admin/user_management.php");

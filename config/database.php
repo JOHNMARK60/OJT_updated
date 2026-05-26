@@ -42,9 +42,12 @@ class Database {
             age INT NULL,
             course VARCHAR(120) NULL,
             major VARCHAR(160) NULL,
+            student_id_image VARCHAR(255) NULL,
             profile_pic VARCHAR(255) NULL,
             rendered_seconds INT DEFAULT 0,
-            status VARCHAR(20) DEFAULT 'active',
+            status VARCHAR(20) DEFAULT 'pending',
+            approved_at DATETIME NULL,
+            approved_by INT NULL,
             deleted_at DATETIME NULL,
             archived_at DATETIME NULL,
             archived_by INT NULL,
@@ -54,6 +57,7 @@ class Database {
             INDEX idx_users_role (role),
             INDEX idx_users_status (status),
             INDEX idx_users_student_id (student_id),
+            INDEX idx_users_approved_by (approved_by),
             INDEX idx_users_deleted (deleted_at),
             INDEX idx_users_archived (archived_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
@@ -123,6 +127,18 @@ class Database {
             INDEX idx_reset_token (token_hash)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
+        $this->conn->exec("CREATE TABLE IF NOT EXISTS courses (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            course_name VARCHAR(160) NOT NULL,
+            course_code VARCHAR(40) NULL,
+            status VARCHAR(20) NOT NULL DEFAULT 'active',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME NULL,
+            UNIQUE KEY unique_courses_name (course_name),
+            UNIQUE KEY unique_courses_code (course_code),
+            INDEX idx_courses_status (status)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
         $this->conn->exec("CREATE TABLE IF NOT EXISTS notifications (
             id INT AUTO_INCREMENT PRIMARY KEY,
             user_id INT NULL,
@@ -146,14 +162,24 @@ class Database {
         $this->addColumnIfMissing('users', 'age', "INT NULL");
         $this->addColumnIfMissing('users', 'course', "VARCHAR(120) NULL");
         $this->addColumnIfMissing('users', 'major', "VARCHAR(160) NULL");
+        $this->addColumnIfMissing('users', 'student_id_image', "VARCHAR(255) NULL");
         $this->addColumnIfMissing('users', 'profile_pic', "VARCHAR(255) NULL");
         $this->addColumnIfMissing('users', 'rendered_seconds', "INT DEFAULT 0");
-        $this->addColumnIfMissing('users', 'status', "VARCHAR(20) DEFAULT 'active'");
+        $this->addColumnIfMissing('users', 'status', "VARCHAR(20) DEFAULT 'pending'");
+        $this->conn->exec("ALTER TABLE users MODIFY status VARCHAR(20) DEFAULT 'pending'");
+        $this->addColumnIfMissing('users', 'approved_at', "DATETIME NULL");
+        $this->addColumnIfMissing('users', 'approved_by', "INT NULL");
         $this->addColumnIfMissing('users', 'deleted_at', "DATETIME NULL");
         $this->addColumnIfMissing('users', 'archived_at', "DATETIME NULL");
         $this->addColumnIfMissing('users', 'archived_by', "INT NULL");
         $this->addColumnIfMissing('users', 'archive_reason', "TEXT NULL");
         $this->addColumnIfMissing('users', 'updated_at', "DATETIME NULL");
+
+        $this->addColumnIfMissing('courses', 'course_name', "VARCHAR(160) NOT NULL");
+        $this->addColumnIfMissing('courses', 'course_code', "VARCHAR(40) NULL");
+        $this->addColumnIfMissing('courses', 'status', "VARCHAR(20) NOT NULL DEFAULT 'active'");
+        $this->addColumnIfMissing('courses', 'created_at', "TIMESTAMP DEFAULT CURRENT_TIMESTAMP");
+        $this->addColumnIfMissing('courses', 'updated_at', "DATETIME NULL");
 
         $this->addColumnIfMissing('daily_logs', 'user_id', "INT NULL");
         $this->addColumnIfMissing('daily_logs', 'student_id', "INT NULL");
@@ -180,7 +206,7 @@ class Database {
         $this->addColumnIfMissing('activity_sessions', 'status', "VARCHAR(30) DEFAULT 'active'");
         $this->addColumnIfMissing('activity_sessions', 'updated_at', "DATETIME NULL");
 
-        foreach (['users', 'daily_logs', 'activity_sessions', 'audit_logs', 'notifications', 'password_resets'] as $table) {
+        foreach (['users', 'daily_logs', 'activity_sessions', 'audit_logs', 'notifications', 'password_resets', 'courses'] as $table) {
             $this->ensureInnoDb($table);
         }
 
@@ -193,8 +219,11 @@ class Database {
         $this->addIndexIfMissing('users', 'idx_users_deleted', "deleted_at");
         $this->addIndexIfMissing('users', 'idx_users_archived', "archived_at");
         $this->addIndexIfMissing('users', 'idx_users_archived_by', "archived_by");
+        $this->addIndexIfMissing('users', 'idx_users_approved_by', "approved_by");
         $this->addIndexIfMissing('activity_sessions', 'idx_activity_open', "user_id, logout_time, status");
+        $this->addIndexIfMissing('courses', 'idx_courses_status', "status");
         $this->addDailyLogsUniqueUserDateIfMissing();
+        $this->seedDefaultCourses();
         $this->addForeignKeysIfSafe();
     }
 
@@ -291,6 +320,36 @@ class Database {
         $this->conn->exec("CREATE UNIQUE INDEX `unique_user_log_date` ON `daily_logs` (`user_id`, `log_date`)");
     }
 
+    private function seedDefaultCourses() {
+        $defaults = [
+            ['course_name' => 'Information Technology', 'course_code' => 'IT'],
+            ['course_name' => 'Engineering', 'course_code' => 'ENGINEERING'],
+            ['course_name' => 'Education', 'course_code' => 'EDUC'],
+            ['course_name' => 'Bachelor of Industrial Technology', 'course_code' => 'BIT'],
+            ['course_name' => 'Faculty of Hospitality and Tourism Management', 'course_code' => 'FHTM'],
+            ['course_name' => 'Criminology', 'course_code' => 'CRIMINOLOGY'],
+        ];
+
+        foreach ($defaults as $course) {
+            $check = $this->conn->prepare("SELECT COUNT(*) FROM courses WHERE course_name = :name OR course_code = :code");
+            $check->execute([
+                ':name' => $course['course_name'],
+                ':code' => $course['course_code'],
+            ]);
+
+            if ((int)$check->fetchColumn() > 0) {
+                continue;
+            }
+
+            $insert = $this->conn->prepare("INSERT INTO courses (course_name, course_code, status)
+                VALUES (:name, :code, 'active')");
+            $insert->execute([
+                ':name' => $course['course_name'],
+                ':code' => $course['course_code'],
+            ]);
+        }
+    }
+
     private function addForeignKeysIfSafe() {
         $this->addForeignKeyIfSafe('fk_daily_logs_user', 'daily_logs', 'user_id', 'users', 'id', 'SET NULL', 'CASCADE');
         $this->addForeignKeyIfSafe('fk_daily_logs_reviewed_by', 'daily_logs', 'reviewed_by', 'users', 'id', 'SET NULL', 'CASCADE');
@@ -298,6 +357,7 @@ class Database {
         $this->addForeignKeyIfSafe('fk_audit_logs_user', 'audit_logs', 'user_id', 'users', 'id', 'SET NULL', 'CASCADE');
         $this->addForeignKeyIfSafe('fk_notifications_user', 'notifications', 'user_id', 'users', 'id', 'CASCADE', 'CASCADE');
         $this->addForeignKeyIfSafe('fk_password_resets_user', 'password_resets', 'user_id', 'users', 'id', 'CASCADE', 'CASCADE');
+        $this->addForeignKeyIfSafe('fk_users_approved_by', 'users', 'approved_by', 'users', 'id', 'SET NULL', 'CASCADE');
         $this->addForeignKeyIfSafe('fk_users_archived_by', 'users', 'archived_by', 'users', 'id', 'SET NULL', 'CASCADE');
     }
 

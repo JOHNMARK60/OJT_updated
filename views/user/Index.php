@@ -1,6 +1,8 @@
 <?php
 session_start();
 require_once __DIR__ . '/../../config/network_guard.php';
+require_once __DIR__ . '/../../helpers/csrf_helper.php';
+csrf_bootstrap();
 if (!isset($_SESSION['userID'])) {
     header("Location: ../user/login.php");
     exit;
@@ -13,6 +15,7 @@ if (!isset($_SESSION['userID'])) {
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>OJT Dashboard | Student</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
   <style>
     body {
       background: #f8f9fa;
@@ -64,7 +67,12 @@ if (!isset($_SESSION['userID'])) {
         <ul class="dropdown-menu shadow-sm">
           <li><a class="dropdown-item" href="profile.php">Profile</a></li>
           <li><hr class="dropdown-divider"></li>
-          <li><a class="dropdown-item text-danger" href="../user/logout.php">Logout</a></li>
+          <li>
+            <form method="POST" action="../user/logout.php" class="px-3 py-1" data-legacy-logout>
+              <?= csrf_field(); ?>
+              <button type="submit" class="dropdown-item text-danger rounded">Logout</button>
+            </form>
+          </li>
         </ul>
       </div>
     </div>
@@ -101,5 +109,28 @@ if (!isset($_SESSION['userID'])) {
   </div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+document.querySelectorAll('[data-legacy-logout]').forEach((form) => {
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (!window.Swal) {
+      form.submit();
+      return;
+    }
+    Swal.fire({
+      title: 'Are you sure you want to sign out?',
+      icon: 'question',
+      showCancelButton: true,
+      confirmButtonText: 'Sign out',
+      cancelButtonText: 'Cancel',
+      confirmButtonColor: '#dc3545',
+      cancelButtonColor: '#6c757d',
+      reverseButtons: true
+    }).then((result) => {
+      if (result.isConfirmed) form.submit();
+    });
+  });
+});
+</script>
 </body>
 </html>

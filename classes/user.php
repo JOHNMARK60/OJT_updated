@@ -17,7 +17,10 @@ class User {
     public $age;
     public $course;
     public $major;
+    public $student_id_image;
     public $status;
+    public $approved_at;
+    public $approved_by;
     public $archived_by;
     public $archive_reason;
 
@@ -29,8 +32,8 @@ class User {
     public function create() {
         try {
             $query = "INSERT INTO " . $this->table . " 
-                    (name, email, password, role, student_id, contact, gender, dob, age, course, major, status)
-                    VALUES (:name, :email, :password, :role, :student_id, :contact, :gender, :dob, :age, :course, :major, :status)";
+                    (name, email, password, role, student_id, contact, gender, dob, age, course, major, student_id_image, status, approved_at, approved_by)
+                    VALUES (:name, :email, :password, :role, :student_id, :contact, :gender, :dob, :age, :course, :major, :student_id_image, :status, :approved_at, :approved_by)";
 
             $stmt = $this->conn->prepare($query);
 
@@ -48,7 +51,10 @@ class User {
                 ":age" => $this->age ?? null,
                 ":course" => $this->course ?? null,
                 ":major" => $this->major ?? null,
-                ":status" => $this->status ?? 'active',
+                ":student_id_image" => $this->student_id_image ?? null,
+                ":status" => $this->status ?? 'pending',
+                ":approved_at" => $this->approved_at ?? null,
+                ":approved_by" => $this->approved_by ?? null,
             ]);
         } catch(Throwable $e){
            return false;
@@ -58,7 +64,7 @@ class User {
     # LOGIN METHOD (New)
     public function login($email, $password) {
         try {
-            $query = "SELECT * FROM " . $this->table . " WHERE email = :email AND deleted_at IS NULL AND COALESCE(status, 'active') = 'active' LIMIT 1";
+            $query = "SELECT * FROM " . $this->table . " WHERE email = :email AND deleted_at IS NULL AND COALESCE(status, 'active') IN ('active', 'approved') LIMIT 1";
             $stmt = $this->conn->prepare($query);
             $stmt->execute([':email' => $email]);
             $user = $stmt->fetch(PDO::FETCH_ASSOC);

@@ -72,6 +72,20 @@ These can be changed with environment variables:
 
 Change the default password before using the system in production.
 
+### Email Notifications
+
+Account approval emails use SMTP when mail environment variables are configured. For Gmail, create a Gmail App Password and set:
+
+- `MAIL_HOST=smtp.gmail.com`
+- `MAIL_PORT=587`
+- `MAIL_ENCRYPTION=tls`
+- `MAIL_USERNAME=your-gmail-address@gmail.com`
+- `MAIL_PASSWORD=your-gmail-app-password`
+- `MAIL_FROM=your-gmail-address@gmail.com`
+- `MAIL_FROM_NAME=OJT Management System`
+
+If SMTP is not configured, the app falls back to PHP `mail()`. On local Laragon installs, PHP `mail()` often cannot send unless a mail server is configured.
+
 ### SLSU Network Guard
 
 `config/network_guard.php` restricts browser access to allowed local or private network IP ranges.

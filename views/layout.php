@@ -1,3 +1,7 @@
+<?php
+require_once __DIR__ . '/../helpers/csrf_helper.php';
+csrf_bootstrap();
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -51,7 +55,12 @@
                     <li><h6 class="dropdown-header"><?= htmlspecialchars($_SESSION['role'] ?? 'User') ?></h6></li>
                     <li><a class="dropdown-item" href="account_settings.php"><i class="bi bi-person me-2"></i>Profile</a></li>
                     <li><hr class="dropdown-divider"></li>
-                    <li><a class="dropdown-item text-danger" href="logout.php"><i class="bi bi-box-arrow-right me-2"></i>Logout</a></li>
+                    <li>
+                        <form method="POST" action="logout.php" class="px-3 py-1" data-layout-logout>
+                            <?= csrf_field(); ?>
+                            <button type="submit" class="dropdown-item text-danger rounded"><i class="bi bi-box-arrow-right me-2"></i>Logout</button>
+                        </form>
+                    </li>
                 </ul>
             </div>
         </div>
@@ -70,6 +79,29 @@
 
 <!-- Bootstrap Bundle JS -->
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+document.querySelectorAll('[data-layout-logout]').forEach((form) => {
+    form.addEventListener('submit', (event) => {
+        event.preventDefault();
+        if (!window.Swal) {
+            form.submit();
+            return;
+        }
+        Swal.fire({
+            title: 'Are you sure you want to sign out?',
+            icon: 'question',
+            showCancelButton: true,
+            confirmButtonText: 'Sign out',
+            cancelButtonText: 'Cancel',
+            confirmButtonColor: '#dc3545',
+            cancelButtonColor: '#6c757d',
+            reverseButtons: true
+        }).then((result) => {
+            if (result.isConfirmed) form.submit();
+        });
+    });
+});
+</script>
 
 </body>
 </html>

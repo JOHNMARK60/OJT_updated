@@ -15,33 +15,47 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
     $db = (new Database())->getConnection();
     
-    $id = $_POST['id'];
-    $name = $_POST['name'];
-    $email = $_POST['email'];
-    $role = $_POST['role'];
-    $status = $_POST['status'] ?? 'active';
+    $id = (int)($_POST['id'] ?? 0);
+    $name = trim($_POST['name'] ?? '');
+    $email = trim($_POST['email'] ?? '');
+    $role = $_POST['role'] ?? 'student';
+    $status = $_POST['status'] ?? 'approved';
     $returnTo = $_POST['return_to'] ?? ("../../views/admin/edit_user.php?id=" . urlencode($id));
-    if (!str_starts_with($returnTo, '../../views/admin/')) {
+    if (!preg_match('#^\.\./\.\./views/admin/(edit_user\.php\?id=\d+|user_management\.php)$#', $returnTo)) {
         $returnTo = "../../views/admin/edit_user.php?id=" . urlencode($id);
     }
 
-    if (!in_array($role, ['student', 'admin'], true) || !in_array($status, ['active', 'inactive'], true)) {
+    if ($id <= 0 || $name === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        $_SESSION['error'] = "Please provide a valid name and email.";
+        header("Location: " . $returnTo);
+        exit();
+    }
+
+    if (!in_array($role, ['student', 'admin'], true) || !in_array($status, ['approved', 'pending', 'rejected', 'active', 'inactive'], true)) {
         $_SESSION['error'] = "Invalid role or status.";
         header("Location: " . $returnTo);
         exit();
     }
 
-    if ((int)$id === (int)$_SESSION['user_id'] && $status === 'inactive') {
+    if ((int)$id === (int)$_SESSION['user_id'] && !account_status_allows_login($status)) {
         $_SESSION['error'] = "You cannot disable your own account.";
         header("Location: " . $returnTo);
         exit();
     }
 
-    if ($role !== 'admin' || $status === 'inactive') {
+    $dupe = $db->prepare("SELECT COUNT(*) FROM users WHERE email = :email AND id != :id");
+    $dupe->execute([':email' => $email, ':id' => $id]);
+    if ((int)$dupe->fetchColumn() > 0) {
+        $_SESSION['error'] = "Email address is already registered.";
+        header("Location: " . $returnTo);
+        exit();
+    }
+
+    if ($role !== 'admin' || !account_status_allows_login($status)) {
         $current = $db->prepare("SELECT role FROM users WHERE id = ?");
         $current->execute([$id]);
         if ($current->fetchColumn() === 'admin') {
-            $count = $db->query("SELECT COUNT(*) FROM users WHERE role = 'admin' AND deleted_at IS NULL AND COALESCE(status, 'active') = 'active'")->fetchColumn();
+            $count = $db->query("SELECT COUNT(*) FROM users WHERE role = 'admin' AND deleted_at IS NULL AND COALESCE(status, 'active') IN ('active', 'approved')")->fetchColumn();
             if ((int)$count <= 1) {
                 $_SESSION['error'] = "Cannot remove or disable the last active admin.";
                 header("Location: " . $returnTo);
@@ -50,10 +64,18 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         }
     }
 
-    $query = "UPDATE users SET name = ?, email = ?, role = ?, status = ?, updated_at = NOW() WHERE id = ?";
+    $query = "UPDATE users
+        SET name = ?,
+            email = ?,
+            role = ?,
+            status = ?,
+            approved_at = CASE WHEN ? IN ('approved', 'active') AND approved_at IS NULL THEN NOW() ELSE approved_at END,
+            approved_by = CASE WHEN ? IN ('approved', 'active') AND approved_by IS NULL THEN ? ELSE approved_by END,
+            updated_at = NOW()
+        WHERE id = ?";
     $stmt = $db->prepare($query);
     
-    if ($stmt->execute([$name, $email, $role, $status, $id])) {
+    if ($stmt->execute([$name, $email, $role, $status, $status, $status, (int)$_SESSION['user_id'], $id])) {
         audit_log($db, $_SESSION['user_id'], 'edit_user', 'Updated user ID ' . $id);
         notification_create(
             $db,

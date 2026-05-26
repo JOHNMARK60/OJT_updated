@@ -57,7 +57,7 @@ if (!function_exists('slsu_network_ip_allowed')) {
 
         if (in_array($ip, $allowedExactIps, true)) {
             return true;
-        }
+        }   
 
         foreach ($allowedPrefixes as $prefix) {
             if (strpos($ip, $prefix) === 0) {

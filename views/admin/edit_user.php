@@ -67,7 +67,10 @@ dashboard_shell_start('admin', 'users', 'Edit User', 'Update account details and
                 </label>
                 <label class="text-sm font-semibold text-slate-700">Status
                     <select name="status" class="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-green-500">
-                        <option value="active" <?= ($user['status'] ?? 'active') === 'active' ? 'selected' : ''; ?>>Active</option>
+                        <option value="approved" <?= ($user['status'] ?? 'active') === 'approved' ? 'selected' : ''; ?>>Approved</option>
+                        <option value="pending" <?= ($user['status'] ?? 'active') === 'pending' ? 'selected' : ''; ?>>Pending</option>
+                        <option value="rejected" <?= ($user['status'] ?? 'active') === 'rejected' ? 'selected' : ''; ?>>Rejected</option>
+                        <option value="active" <?= ($user['status'] ?? 'active') === 'active' ? 'selected' : ''; ?>>Active (Legacy)</option>
                         <option value="inactive" <?= ($user['status'] ?? 'active') === 'inactive' ? 'selected' : ''; ?>>Inactive</option>
                     </select>
                 </label>

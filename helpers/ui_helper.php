@@ -185,6 +185,13 @@ function flash_messages() {
             unset($_SESSION[$key]);
         }
     }
+    foreach (['warning', 'warning_msg'] as $key) {
+        if (array_key_exists($key, $_SESSION)) {
+            $value = $_SESSION[$key];
+            $messages[] = ['warning', is_string($value) ? $value : 'Please review this warning.'];
+            unset($_SESSION[$key]);
+        }
+    }
 
     return sweetalert_messages_script($messages);
 }
@@ -195,12 +202,18 @@ function status_badge($status) {
         'Pending' => 'bg-yellow-100 text-yellow-700 ring-yellow-200',
         'Approved' => 'bg-green-100 text-green-700 ring-green-200',
         'Rejected' => 'bg-red-100 text-red-700 ring-red-200',
+        'pending' => 'bg-yellow-100 text-yellow-700 ring-yellow-200',
+        'approved' => 'bg-green-100 text-green-700 ring-green-200',
+        'rejected' => 'bg-red-100 text-red-700 ring-red-200',
         'active' => 'bg-green-100 text-green-700 ring-green-200',
         'inactive' => 'bg-slate-100 text-slate-600 ring-slate-200',
         'archived' => 'bg-amber-100 text-amber-700 ring-amber-200',
     ];
     $class = $classes[$status] ?? 'bg-slate-100 text-slate-700 ring-slate-200';
-    return '<span class="inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ring-1 ' . $class . '">' . h($status) . '</span>';
+    $label = in_array($status, ['pending', 'approved', 'rejected', 'active', 'inactive', 'archived'], true)
+        ? ucfirst($status)
+        : $status;
+    return '<span class="inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ring-1 ' . $class . '">' . h($label) . '</span>';
 }
 
 function stat_card($label, $value, $accent = 'green', $subtext = '', $icon = 'chart') {
@@ -368,7 +381,10 @@ function profile_dropdown($role, $userName, $profilePic) {
                 <a href="' . h($isAdmin ? 'dtr_reports.php' : 'account_settings.php') . '" class="flex flex-col items-center gap-2 px-4 py-5 font-medium text-slate-700 hover:bg-slate-50">' . ui_icon('settings', 'h-6 w-6 text-slate-500') . '<span>Settings</span></a>
             </div>
             <div class="border-t border-slate-100 p-4">
-                <a href="logout.php" class="inline-flex rounded-lg bg-red-50 px-4 py-2 text-sm font-semibold text-red-600 hover:bg-red-100">' . icon_label('logout', 'Sign out') . '</a>
+                <form method="POST" action="logout.php" data-swal-confirm data-swal-title="Are you sure you want to sign out?" data-swal-icon="question" data-swal-confirm-text="Sign out">
+                    ' . csrf_field() . '
+                    <button type="submit" class="inline-flex rounded-lg bg-red-50 px-4 py-2 text-sm font-semibold text-red-600 hover:bg-red-100">' . icon_label('logout', 'Sign out') . '</button>
+                </form>
             </div>
         </div>
     </div>';
@@ -422,7 +438,9 @@ function dashboard_shell_start($role, $active, $title, $subtitle, $userName, $pr
     $isAdmin = $role === 'admin';
     $links = $isAdmin ? [
         ['admin_dashboard.php', 'Dashboard', 'dashboard', 'dashboard'],
+        ['pending_users.php', 'Account Approval', 'approvals', 'shield'],
         ['user_management.php', 'Manage Users', 'users', 'users'],
+        ['course_management.php', 'Courses', 'courses', 'graduation'],
         ['archive_users.php', 'Archive Users', 'archive', 'history'],
         ['pending_logs.php', 'Pending Logs', 'logs', 'clipboard'],
         ['dtr_reports.php', 'DTR Reports', 'dtr', 'file'],

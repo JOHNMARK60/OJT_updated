@@ -9,7 +9,8 @@ require_role('admin');
 $db = (new Database())->getConnection();
 
 $total_students = $db->query("SELECT COUNT(*) FROM users WHERE role = 'student' AND deleted_at IS NULL")->fetchColumn();
-$active_students = $db->query("SELECT COUNT(*) FROM users WHERE role = 'student' AND deleted_at IS NULL AND COALESCE(status, 'active') = 'active'")->fetchColumn();
+$active_students = $db->query("SELECT COUNT(*) FROM users WHERE role = 'student' AND deleted_at IS NULL AND COALESCE(status, 'active') IN ('active', 'approved')")->fetchColumn();
+$pending_students = $db->query("SELECT COUNT(*) FROM users WHERE role = 'student' AND deleted_at IS NULL AND COALESCE(status, 'pending') = 'pending'")->fetchColumn();
 $total_admins = $db->query("SELECT COUNT(*) FROM users WHERE role = 'admin' AND deleted_at IS NULL")->fetchColumn();
 $pending_logs = $db->query("SELECT COUNT(*) FROM daily_logs WHERE status = 'Pending'")->fetchColumn();
 $approved_logs = $db->query("SELECT COUNT(*) FROM daily_logs WHERE status = 'Approved'")->fetchColumn();
@@ -34,9 +35,10 @@ layout_head('Admin Dashboard | OJT');
 dashboard_shell_start('admin', 'dashboard', 'Admin Dashboard', 'Monitor students, logs, approvals, and DTR reports.', $_SESSION['name'] ?? 'Administrator');
 ?>
 
-<section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-7">
+<section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-8">
     <?= stat_card('Total Students', $total_students, 'blue', '', 'graduation'); ?>
-    <?= stat_card('Active Students', $active_students, 'green', '', 'check'); ?>
+    <?= stat_card('Approved Students', $active_students, 'green', '', 'check'); ?>
+    <?= stat_card('Pending Accounts', $pending_students, 'yellow', '', 'clock'); ?>
     <?= stat_card('Total Admins', $total_admins, 'slate', '', 'shield'); ?>
     <?= stat_card('Pending Logs', $pending_logs, 'yellow', '', 'clock'); ?>
     <?= stat_card('Approved Logs', $approved_logs, 'green', '', 'check'); ?>
@@ -64,6 +66,7 @@ dashboard_shell_start('admin', 'dashboard', 'Admin Dashboard', 'Monitor students
         <div class="h-64"><canvas id="approvalChart"></canvas></div>
         <div class="mt-5 grid gap-2 text-sm">
             <a href="pending_logs.php" class="rounded-xl bg-green-600 px-4 py-3 text-center font-semibold text-white"><?= icon_label('clipboard', 'Review Pending Logs'); ?></a>
+            <a href="pending_users.php" class="rounded-xl border border-slate-200 px-4 py-3 text-center font-semibold text-slate-700"><?= icon_label('shield', 'Approve Accounts'); ?></a>
             <a href="user_management.php" class="rounded-xl border border-slate-200 px-4 py-3 text-center font-semibold text-slate-700"><?= icon_label('users', 'Manage Users'); ?></a>
         </div>
     </div>
@@ -105,14 +108,23 @@ dashboard_shell_start('admin', 'dashboard', 'Admin Dashboard', 'Monitor students
         </div>
         <div class="grid gap-3 p-6 text-sm">
             <div class="flex items-center justify-between rounded-xl bg-slate-50 px-4 py-3">
-                <span class="font-semibold text-slate-700">Students</span>
+                <span class="font-semibold text-slate-700">Approved students</span>
+                <span class="font-bold text-slate-900"><?= h($active_students); ?></span>
+            </div>
+            <div class="flex items-center justify-between rounded-xl bg-slate-50 px-4 py-3">
+                <span class="font-semibold text-slate-700">Pending accounts</span>
+                <span class="font-bold text-slate-900"><?= h($pending_students); ?></span>
+            </div>
+            <div class="flex items-center justify-between rounded-xl bg-slate-50 px-4 py-3">
+                <span class="font-semibold text-slate-700">Total students</span>
                 <span class="font-bold text-slate-900"><?= h($total_students); ?></span>
             </div>
             <div class="flex items-center justify-between rounded-xl bg-slate-50 px-4 py-3">
                 <span class="font-semibold text-slate-700">Administrators</span>
                 <span class="font-bold text-slate-900"><?= h($total_admins); ?></span>
             </div>
-            <a href="user_management.php" class="rounded-xl bg-slate-900 px-4 py-3 text-center font-semibold text-white"><?= icon_label('users', 'Go to User Management'); ?></a>
+            <a href="pending_users.php" class="rounded-xl bg-slate-900 px-4 py-3 text-center font-semibold text-white"><?= icon_label('shield', 'Review Account Approvals'); ?></a>
+            <a href="user_management.php" class="rounded-xl border border-slate-200 px-4 py-3 text-center font-semibold text-slate-700"><?= icon_label('users', 'Go to User Management'); ?></a>
         </div>
     </div>
 </section>

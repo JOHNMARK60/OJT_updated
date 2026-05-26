@@ -10,6 +10,25 @@ function app_config() {
     return $config;
 }
 
+function account_status_allows_login($status) {
+    $status = strtolower((string)($status ?: 'active'));
+    return in_array($status, ['active', 'approved'], true);
+}
+
+function account_status_block_message($status) {
+    $status = strtolower((string)($status ?: 'inactive'));
+    if ($status === 'pending') {
+        return "Your account is still pending admin approval.";
+    }
+    if ($status === 'rejected') {
+        return "Your account registration was rejected. Please contact the administrator.";
+    }
+    if ($status === 'archived') {
+        return "This account has been archived. Please contact the administrator.";
+    }
+    return "This account is inactive. Please contact the administrator.";
+}
+
 function ensure_default_admin($db) {
     if (!$db instanceof PDO) {
         return;
@@ -17,7 +36,7 @@ function ensure_default_admin($db) {
 
     $config = app_config();
 
-    $stmt = $db->prepare("SELECT COUNT(*) FROM users WHERE role = 'admin' AND deleted_at IS NULL AND COALESCE(status, 'active') = 'active'");
+    $stmt = $db->prepare("SELECT COUNT(*) FROM users WHERE role = 'admin' AND deleted_at IS NULL AND COALESCE(status, 'active') IN ('active', 'approved')");
     $stmt->execute();
     if ((int)$stmt->fetchColumn() > 0) {
         return;
@@ -64,9 +83,10 @@ function require_login() {
         $stmt = $db->prepare("SELECT deleted_at, COALESCE(status, 'active') AS status FROM users WHERE id = :id LIMIT 1");
         $stmt->execute([':id' => $_SESSION['user_id']]);
         $account = $stmt->fetch(PDO::FETCH_ASSOC);
-        if (!$account || !empty($account['deleted_at']) || $account['status'] === 'archived') {
-            $message = "This account has been archived. Please contact the administrator.";
-            close_activity_session($db, 'archived');
+        $accountStatus = strtolower((string)($account['status'] ?? 'archived'));
+        if (!$account || !empty($account['deleted_at']) || $accountStatus === 'archived' || !account_status_allows_login($accountStatus)) {
+            $message = account_status_block_message($accountStatus);
+            close_activity_session($db, $accountStatus === 'archived' ? 'archived' : 'blocked');
             $_SESSION = [];
             if (ini_get("session.use_cookies")) {
                 $params = session_get_cookie_params();
@@ -250,12 +270,11 @@ function sync_activity_session_timer(PDO $db, $userId, $event = '') {
         return null;
     }
 
-    if ($event === 'auto_logout') {
-        close_activity_session($db, 'auto_logout');
-        return null;
+    if (in_array($event, ['auto_logout', 'auto_pause'], true)) {
+        $event = '';
     }
 
-    $session = start_activity_session($db, $userId, $event !== 'auto_pause');
+    $session = start_activity_session($db, $userId, true);
     if (!$session) {
         return null;
     }
@@ -273,9 +292,9 @@ function sync_activity_session_timer(PDO $db, $userId, $event = '') {
         $baseSeconds = max(0, $renderedSeconds - $previousDuration);
         $totalSeconds = $baseSeconds + $activeElapsed;
 
-        $status = $event === 'auto_pause' ? 'paused' : 'active';
-        $pauseSql = $event === 'auto_pause' ? ', pause_time = NOW()' : '';
-        $resumeSql = $status === 'active' ? ', resume_time = NOW(), pause_time = NULL' : '';
+        $status = 'active';
+        $pauseSql = '';
+        $resumeSql = ', resume_time = NOW(), pause_time = NULL';
         $updateSession = $db->prepare("UPDATE activity_sessions
             SET duration_seconds = :active_seconds,
                 status = :status,
@@ -363,7 +382,7 @@ function close_activity_session(PDO $db, $status = 'logout') {
 
     $userId = (int)$_SESSION['user_id'];
     $sessionId = !empty($_SESSION['activity_session_id']) ? (int)$_SESSION['activity_session_id'] : null;
-    $allowedStatuses = ['logout', 'auto_logout', 'archived', 'completed'];
+    $allowedStatuses = ['logout', 'auto_logout', 'archived', 'completed', 'blocked'];
     if (!in_array($status, $allowedStatuses, true)) {
         $status = 'logout';
     }

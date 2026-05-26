@@ -3,10 +3,19 @@
 session_start();
 require_once "../../config/database.php";
 require_once "../../helpers/auth_helper.php";
+require_once "../../helpers/csrf_helper.php";
 
 $db = (new Database())->getConnection();
+
+if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !csrf_check()) {
+    header("Location: dashboard.php");
+    exit();
+}
+
 if (!empty($_SESSION['user_id'])) {
-    close_activity_session($db, 'logout');
+    if (($_SESSION['role'] ?? '') === 'student') {
+        sync_activity_session_timer($db, (int)$_SESSION['user_id']);
+    }
     audit_log($db, $_SESSION['user_id'], 'logout');
 }
 

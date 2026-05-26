@@ -1,8 +1,10 @@
 <?php
 session_start();
 require_once __DIR__ . '/autoload.php';
+require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../helpers/csrf_helper.php';
 require_once __DIR__ . '/../../helpers/ui_helper.php';
+require_once __DIR__ . '/../../helpers/course_helper.php';
 csrf_bootstrap();
 
 $isAdminCreator = ($_SESSION['role'] ?? '') === 'admin';
@@ -11,6 +13,14 @@ $error = $_SESSION['error'] ?? '';
 $oldInput = $_SESSION['old_input'] ?? [];
 $formErrors = $_SESSION['form_errors'] ?? [];
 unset($_SESSION['success'], $_SESSION['error'], $_SESSION['old_input'], $_SESSION['form_errors']);
+
+$courseOptions = [];
+try {
+    $db = (new Database())->getConnection();
+    $courseOptions = course_options($db, true);
+} catch (Throwable $e) {
+    $courseOptions = course_defaults();
+}
 
 $fieldValue = fn($field, $default = '') => h($oldInput[$field] ?? $default);
 $fieldError = fn($field) => !empty($formErrors[$field])
@@ -118,7 +128,7 @@ $fieldInputClass = fn($field) => !empty($formErrors[$field])
                         <p class="mt-2 text-slate-600"><?= $isAdminCreator ? 'Add a student or administrator account' : 'Register to start logging OJT activities'; ?></p>
                     </div>
 
-                    <form method="POST" action="../../controllers/user/create.php" class="space-y-5" data-swal-confirm data-swal-title="<?= $isAdminCreator ? 'Create account?' : 'Register account?'; ?>" data-swal-text="<?= $isAdminCreator ? 'This will add a new account to the system.' : 'Your account will be submitted and created.'; ?>" data-swal-icon="question" data-swal-confirm-text="<?= $isAdminCreator ? 'Create account' : 'Register'; ?>">
+                    <form method="POST" action="../../controllers/user/create.php" enctype="multipart/form-data" class="space-y-5" data-swal-confirm data-swal-title="<?= $isAdminCreator ? 'Create account?' : 'Register account?'; ?>" data-swal-text="<?= $isAdminCreator ? 'This will add a new account to the system.' : 'Your account will be submitted for admin approval.'; ?>" data-swal-icon="question" data-swal-confirm-text="<?= $isAdminCreator ? 'Create account' : 'Register'; ?>">
                         <?= csrf_field(); ?>
                         <?php if ($isAdminCreator): ?>
                             <input type="hidden" name="return_to" value="../../views/admin/user_management.php">
@@ -159,6 +169,15 @@ $fieldInputClass = fn($field) => !empty($formErrors[$field])
                                 <?= $fieldError('student_id'); ?>
                             </label>
 
+                            <label class="block text-sm font-semibold text-slate-800">Student ID Picture
+                                <span class="mt-2 flex items-center gap-3 rounded-xl border bg-white px-4 py-3 transition focus-within:ring-2 <?= $fieldShellClass('student_id_image'); ?>">
+                                    <?= ui_icon('upload', 'h-5 w-5 shrink-0'); ?>
+                                    <input type="file" name="student_id_image" accept=".jpg,.jpeg,.png,image/jpeg,image/png" class="w-full min-w-0 bg-transparent text-sm text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-emerald-50 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-emerald-700" required>
+                                </span>
+                                <span class="mt-1 block text-xs font-medium text-slate-500">JPG or PNG only, up to 3MB.</span>
+                                <?= $fieldError('student_id_image'); ?>
+                            </label>
+
                             <label class="block text-sm font-semibold text-slate-800">Contact Number
                                 <span class="mt-2 flex items-center gap-3 rounded-xl border bg-white px-4 py-3 transition focus-within:ring-2 <?= $fieldShellClass('contact'); ?>">
                                     <?= ui_icon('phone', 'h-5 w-5 shrink-0'); ?>
@@ -193,12 +212,10 @@ $fieldInputClass = fn($field) => !empty($formErrors[$field])
                             <label class="block text-sm font-semibold text-slate-800">Course
                                 <select name="course" id="courseSelect" class="mt-2 w-full rounded-xl border bg-white px-4 py-3 text-slate-900 outline-none transition <?= $fieldInputClass('course'); ?>" required>
                                     <option value="">Select course</option>
-                                    <option value="IT" <?= ($oldInput['course'] ?? '') === 'IT' ? 'selected' : ''; ?>>Information Technology</option>
-                                    <option value="ENGINEERING" <?= ($oldInput['course'] ?? '') === 'ENGINEERING' ? 'selected' : ''; ?>>Engineering</option>
-                                    <option value="EDUC" <?= ($oldInput['course'] ?? '') === 'EDUC' ? 'selected' : ''; ?>>Education</option>
-                                    <option value="BIT" <?= ($oldInput['course'] ?? '') === 'BIT' ? 'selected' : ''; ?>>BIT</option>
-                                    <option value="FHTM" <?= ($oldInput['course'] ?? '') === 'FHTM' ? 'selected' : ''; ?>>FHTM</option>
-                                    <option value="CRIMINOLOGY" <?= ($oldInput['course'] ?? '') === 'CRIMINOLOGY' ? 'selected' : ''; ?>>Criminology</option>
+                                    <?php foreach ($courseOptions as $course): ?>
+                                        <?php $value = course_option_value($course); ?>
+                                        <option value="<?= h($value); ?>" <?= ($oldInput['course'] ?? '') === $value ? 'selected' : ''; ?>><?= h(course_display_label($course)); ?></option>
+                                    <?php endforeach; ?>
                                 </select>
                                 <?= $fieldError('course'); ?>
                             </label>

@@ -36,7 +36,7 @@ function notification_create(PDO $db, $userId, $roleTarget, $type, $title, $mess
 
 function notification_create_for_admins(PDO $db, $type, $title, $message, $link = null) {
     ensure_notifications_table($db);
-    $stmt = $db->query("SELECT id FROM users WHERE role = 'admin' AND deleted_at IS NULL AND COALESCE(status, 'active') = 'active'");
+    $stmt = $db->query("SELECT id FROM users WHERE role = 'admin' AND deleted_at IS NULL AND COALESCE(status, 'active') IN ('active', 'approved')");
     $adminIds = $stmt->fetchAll(PDO::FETCH_COLUMN);
 
     if (!$adminIds) {

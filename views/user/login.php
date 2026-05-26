@@ -12,10 +12,16 @@ ensure_default_admin($db);
 
 $error = "";
 $success = "";
+$warning = "";
 
 if (!empty($_SESSION['error'])) {
     $error = (string)$_SESSION['error'];
     unset($_SESSION['error']);
+}
+
+if (!empty($_SESSION['warning'])) {
+    $warning = (string)$_SESSION['warning'];
+    unset($_SESSION['warning']);
 }
 
 if (!empty($_SESSION['success'])) {
@@ -38,10 +44,15 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             $user = $stmt->fetch(PDO::FETCH_ASSOC);
 
             if ($user && password_verify($password, $user['password'])) {
-                if (!empty($user['deleted_at']) || ($user['status'] ?? 'active') === 'archived') {
-                    $error = "This account has been archived. Please contact the administrator.";
-                } elseif (($user['status'] ?? 'active') !== 'active') {
-                    $error = "This account is inactive. Please contact the administrator.";
+                $accountStatus = strtolower((string)($user['status'] ?? 'active'));
+                if (!empty($user['deleted_at']) || $accountStatus === 'archived') {
+                    $error = account_status_block_message('archived');
+                } elseif (!account_status_allows_login($accountStatus)) {
+                    if (in_array($accountStatus, ['pending', 'rejected'], true)) {
+                        $warning = account_status_block_message($accountStatus);
+                    } else {
+                        $error = account_status_block_message($accountStatus);
+                    }
                 } else {
                 session_regenerate_id(true);
                 $_SESSION['user_id'] = $user['id'];
@@ -49,7 +60,9 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 $_SESSION['email'] = $user['email'];
                 $_SESSION['role'] = $user['role'] ?? 'student';
                 $_SESSION['login_started_at'] = time();
-                start_activity_session($db, $user['id']);
+                if ($_SESSION['role'] === 'student') {
+                    start_activity_session($db, $user['id']);
+                }
                 audit_log($db, $user['id'], 'login');
 
                 if ($_SESSION['role'] === 'admin') {
@@ -214,6 +227,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
     <?= sweetalert_messages_script(array_values(array_filter([
         $success !== '' ? ['success', $success] : null,
+        $warning !== '' ? ['warning', $warning] : null,
         $error !== '' ? ['error', $error] : null,
     ]))); ?>
 

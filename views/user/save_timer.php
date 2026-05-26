@@ -10,7 +10,7 @@ if (isset($_SESSION['user_id'])) {
     $db = $database->getConnection();
 
     $event = $_POST['event'] ?? '';
-    if (!in_array($event, ['', 'auto_pause', 'resume', 'auto_logout'], true)) {
+    if (!in_array($event, ['', 'sync'], true)) {
         $event = '';
     }
 

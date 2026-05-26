@@ -29,14 +29,19 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
         // 2. I-verify ang hashed password (Dili kini pwede i-compare diretso)
         if (password_verify($password, $user['password'])) {
-            if (!empty($user['deleted_at']) || ($user['status'] ?? 'active') === 'archived') {
-                $_SESSION['error'] = "This account has been archived. Please contact the administrator.";
+            $accountStatus = strtolower((string)($user['status'] ?? 'active'));
+            if (!empty($user['deleted_at']) || $accountStatus === 'archived') {
+                $_SESSION['error'] = account_status_block_message('archived');
                 header("Location: ../../views/user/login.php");
                 exit();
             }
 
-            if (($user['status'] ?? 'active') !== 'active') {
-                $_SESSION['error'] = "This account is inactive. Please contact the administrator.";
+            if (!account_status_allows_login($accountStatus)) {
+                if (in_array($accountStatus, ['pending', 'rejected'], true)) {
+                    $_SESSION['warning'] = account_status_block_message($accountStatus);
+                } else {
+                    $_SESSION['error'] = account_status_block_message($accountStatus);
+                }
                 header("Location: ../../views/user/login.php");
                 exit();
             }
@@ -49,7 +54,9 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             $_SESSION['role'] = $user['role'];
             $_SESSION['email'] = $user['email'];
             $_SESSION['login_started_at'] = time();
-            start_activity_session($db, $user['id']);
+            if ($_SESSION['role'] === 'student') {
+                start_activity_session($db, $user['id']);
+            }
             audit_log($db, $user['id'], 'login');
 
             // 4. I-redirect sa index.php (Ang index na ang bahala mupadala sa dashboard)
