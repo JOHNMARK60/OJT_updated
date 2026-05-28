@@ -51,13 +51,16 @@ $stmt = $db->prepare("SELECT dl.*, u.name, u.student_id AS user_student_id, u.co
 $stmt->execute($params);
 $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-$total = array_sum(array_map(fn($row) => (float)$row['hours_rendered'], $rows));
+$totalMinutes = array_sum(array_map(fn($row) => dtr_log_rendered_minutes($row), $rows));
+$total = $totalMinutes / 60;
 $dtrDays = [];
 $monthlyTotal = 0;
+$monthlyTotalMinutes = 0;
 if ($selectedStudent) {
     $studentDtr = build_dtr_month_rows($db, (int)$selectedStudent['id'], $month, $official);
     $dtrDays = $studentDtr['rows'];
     $monthlyTotal = $studentDtr['total'];
+    $monthlyTotalMinutes = (int)($studentDtr['total_minutes'] ?? dtr_minutes_from_hours($monthlyTotal));
 }
 
 layout_head('Admin DTR Reports | OJT');
@@ -69,13 +72,13 @@ dashboard_shell_start('admin', 'dtr', 'DTR Reports', 'Filter, print, and export 
             <h1 class="flex items-center gap-2 text-xl font-bold"><?= ui_icon('file', 'h-5 w-5 text-green-600'); ?>DTR Reports</h1>
             <p class="text-sm text-slate-500">Filter by student, course, month, and report type. Select a student for the same DTR form students download.</p>
         </div>
-        <div class="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
-            <a href="admin_dashboard.php" class="rounded-xl border border-slate-200 px-4 py-2 text-center text-sm font-semibold text-slate-700"><?= icon_label('dashboard', 'Dashboard'); ?></a>
-            <button onclick="window.print()" class="rounded-xl bg-green-600 px-4 py-2 text-sm font-semibold text-white"><?= icon_label('print', 'Print DTR'); ?></button>
+        <div class="grid w-full grid-cols-1 gap-2 sm:w-auto sm:grid-cols-3">
+            <a href="admin_dashboard.php" class="inline-flex min-h-10 w-full items-center justify-center whitespace-nowrap rounded-xl border border-slate-200 px-4 py-2 text-center text-sm font-semibold text-slate-700"><?= icon_label('dashboard', 'Dashboard'); ?></a>
+            <button onclick="window.print()" class="inline-flex min-h-10 w-full items-center justify-center whitespace-nowrap rounded-xl bg-green-600 px-4 py-2 text-sm font-semibold text-white"><?= icon_label('print', 'Print DTR'); ?></button>
             <?php if ($selectedStudent): ?>
-                <a href="<?= h('../../controllers/admin/download_dtr.php?' . http_build_query(['student_id' => $studentId, 'month' => $month, 'type' => $official ? 'official' : 'all'])); ?>" class="rounded-xl bg-slate-900 px-4 py-2 text-center text-sm font-semibold text-white"><?= icon_label('download', 'Download PDF'); ?></a>
+                <a href="<?= h('../../controllers/admin/download_dtr.php?' . http_build_query(['student_id' => $studentId, 'month' => $month, 'type' => $official ? 'official' : 'all'])); ?>" class="inline-flex min-h-10 w-full items-center justify-center whitespace-nowrap rounded-xl bg-slate-900 px-4 py-2 text-center text-sm font-semibold text-white"><?= icon_label('download', 'Download PDF'); ?></a>
             <?php else: ?>
-                <button type="button" disabled class="cursor-not-allowed rounded-xl bg-slate-300 px-4 py-2 text-sm font-semibold text-slate-500"><?= icon_label('download', 'Download PDF'); ?></button>
+                <button type="button" disabled class="inline-flex min-h-10 w-full cursor-not-allowed items-center justify-center whitespace-nowrap rounded-xl bg-slate-300 px-4 py-2 text-sm font-semibold text-slate-500"><?= icon_label('download', 'Download PDF'); ?></button>
             <?php endif; ?>
         </div>
     </div>
@@ -93,7 +96,7 @@ dashboard_shell_start('admin', 'dtr', 'DTR Reports', 'Filter, print, and export 
             <option value="official" <?= $official ? 'selected' : ''; ?>>Official approved logs</option>
             <option value="all" <?= !$official ? 'selected' : ''; ?>>All logs preview</option>
         </select>
-        <button class="rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white"><?= icon_label('filter', 'Apply Filters'); ?></button>
+        <button class="inline-flex min-h-11 w-full items-center justify-center whitespace-nowrap rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white"><?= icon_label('filter', 'Apply Filters'); ?></button>
     </form>
 </div>
 
@@ -105,7 +108,7 @@ dashboard_shell_start('admin', 'dtr', 'DTR Reports', 'Filter, print, and export 
                 <h2 class="text-lg font-bold">DTR Records Summary</h2>
                 <p class="text-sm text-slate-500">Choose a student to print the official monthly DTR form.</p>
             </div>
-            <div class="text-right"><div class="text-xs uppercase text-slate-500">Total hours</div><div class="text-2xl font-bold"><?= number_format($total, 2); ?></div></div>
+            <div class="text-right"><div class="text-xs uppercase text-slate-500">Total Rendered Time</div><div class="text-2xl font-bold"><?= h(dtr_format_minutes($totalMinutes)); ?></div></div>
         </div>
         <div class="mobile-dtr-list no-print space-y-3">
             <?php if (!$rows): ?>
@@ -121,8 +124,8 @@ dashboard_shell_start('admin', 'dtr', 'DTR Reports', 'Filter, print, and export 
                         <?= status_badge($row['status']); ?>
                     </div>
                     <div class="mt-4 flex items-center justify-between rounded-xl bg-green-50 px-3 py-2 text-sm">
-                        <span class="font-semibold text-green-700">Hours</span>
-                        <span class="font-bold text-green-900"><?= h($row['hours_rendered']); ?></span>
+                        <span class="font-semibold text-green-700">Total Rendered Time</span>
+                        <span class="font-bold text-green-900"><?= h(dtr_format_minutes(dtr_log_rendered_minutes($row))); ?></span>
                     </div>
                     <?php if (!empty($row['admin_comment'])): ?>
                         <p class="mt-3 text-sm text-slate-600"><?= h($row['admin_comment']); ?></p>
@@ -132,11 +135,11 @@ dashboard_shell_start('admin', 'dtr', 'DTR Reports', 'Filter, print, and export 
         </div>
         <div class="desktop-dtr-sheet overflow-x-auto">
             <table class="min-w-[780px] text-left text-sm">
-                <thead class="bg-slate-50 text-xs uppercase text-slate-500"><tr><th class="px-5 py-4">Student</th><th class="px-5 py-4">Course</th><th class="px-5 py-4">Date</th><th class="px-5 py-4">Hours</th><th class="px-5 py-4">Status</th><th class="px-5 py-4">Remarks</th></tr></thead>
+                <thead class="bg-slate-50 text-xs uppercase text-slate-500"><tr><th class="px-5 py-4">Student</th><th class="px-5 py-4">Course</th><th class="px-5 py-4">Date</th><th class="px-5 py-4">Total Rendered Time</th><th class="px-5 py-4">Status</th><th class="px-5 py-4">Remarks</th></tr></thead>
                 <tbody class="divide-y divide-slate-100">
                     <?php if (!$rows): ?><tr><td colspan="6" class="px-5 py-10 text-center text-slate-500">No DTR records found.</td></tr><?php endif; ?>
                     <?php foreach ($rows as $row): ?>
-                        <tr><td class="px-5 py-4 font-semibold"><?= h($row['name']); ?></td><td class="px-5 py-4"><?= h($row['course']); ?></td><td class="px-5 py-4"><?= h(date('M d, Y', strtotime($row['log_date']))); ?></td><td class="px-5 py-4"><?= h($row['hours_rendered']); ?></td><td class="px-5 py-4"><?= status_badge($row['status']); ?></td><td class="px-5 py-4"><?= h($row['admin_comment']); ?></td></tr>
+                        <tr><td class="px-5 py-4 font-semibold"><?= h($row['name']); ?></td><td class="px-5 py-4"><?= h($row['course']); ?></td><td class="px-5 py-4"><?= h(date('M d, Y', strtotime($row['log_date']))); ?></td><td class="px-5 py-4"><?= h(dtr_format_minutes(dtr_log_rendered_minutes($row))); ?></td><td class="px-5 py-4"><?= status_badge($row['status']); ?></td><td class="px-5 py-4"><?= h($row['admin_comment']); ?></td></tr>
                     <?php endforeach; ?>
                 </tbody>
             </table>
@@ -151,8 +154,8 @@ dashboard_shell_start('admin', 'dtr', 'DTR Reports', 'Filter, print, and export 
         <p class="mt-1 text-sm text-slate-500"><?= h($selectedStudent['student_id'] ?: $selectedStudent['id']); ?> - <?= h($selectedStudent['course']); ?></p>
         <div class="mt-4 grid grid-cols-2 gap-3 text-sm">
             <div class="rounded-xl bg-slate-50 p-3">
-                <div class="text-xs font-semibold uppercase text-slate-500">Total Hours</div>
-                <div class="mt-1 text-xl font-bold text-slate-900"><?= number_format($monthlyTotal, 2); ?></div>
+                <div class="text-xs font-semibold uppercase text-slate-500">Total Rendered Time</div>
+                <div class="mt-1 text-xl font-bold text-slate-900"><?= h(dtr_format_minutes($monthlyTotalMinutes)); ?></div>
             </div>
             <div class="rounded-xl bg-slate-50 p-3">
                 <div class="text-xs font-semibold uppercase text-slate-500">Report Type</div>
@@ -182,8 +185,8 @@ dashboard_shell_start('admin', 'dtr', 'DTR Reports', 'Filter, print, and export 
                     </div>
                 </div>
                 <div class="mt-3 flex items-center justify-between rounded-xl bg-green-50 px-3 py-2 text-sm">
-                    <span class="font-semibold text-green-700">Hours</span>
-                    <span class="font-bold text-green-900"><?= $item['hours'] ? number_format($item['hours'], 2) : '0.00'; ?></span>
+                    <span class="font-semibold text-green-700">Total Rendered Time</span>
+                    <span class="font-bold text-green-900"><?= h($item['rendered_label']); ?></span>
                 </div>
                 <?php if ($item['remarks'] !== ''): ?>
                     <p class="mt-3 text-sm text-slate-600"><?= h($item['remarks']); ?></p>
@@ -209,7 +212,7 @@ dashboard_shell_start('admin', 'dtr', 'DTR Reports', 'Filter, print, and export 
 
     <table class="mt-8 w-full border-collapse text-[10px] sm:text-[11px]">
         <thead>
-            <tr><th rowspan="2" class="border border-slate-900 p-1.5">Day</th><th colspan="2" class="border border-slate-900 p-1.5">AM</th><th colspan="2" class="border border-slate-900 p-1.5">PM</th><th rowspan="2" class="border border-slate-900 p-1.5">Hours</th><th rowspan="2" class="border border-slate-900 p-1.5">Status</th><th rowspan="2" class="border border-slate-900 p-1.5">Remarks</th></tr>
+            <tr><th rowspan="2" class="border border-slate-900 p-1.5">Day</th><th colspan="2" class="border border-slate-900 p-1.5">AM</th><th colspan="2" class="border border-slate-900 p-1.5">PM</th><th rowspan="2" class="border border-slate-900 p-1.5">Total Rendered Time</th><th rowspan="2" class="border border-slate-900 p-1.5">Status</th><th rowspan="2" class="border border-slate-900 p-1.5">Remarks</th></tr>
             <tr><th class="border border-slate-900 p-1.5">Arrival</th><th class="border border-slate-900 p-1.5">Departure</th><th class="border border-slate-900 p-1.5">Arrival</th><th class="border border-slate-900 p-1.5">Departure</th></tr>
         </thead>
         <tbody>
@@ -220,12 +223,12 @@ dashboard_shell_start('admin', 'dtr', 'DTR Reports', 'Filter, print, and export 
                     <td class="border border-slate-900 p-1 text-center"><?= h($item['am_out']); ?></td>
                     <td class="border border-slate-900 p-1 text-center"><?= h($item['pm_in']); ?></td>
                     <td class="border border-slate-900 p-1 text-center"><?= h($item['pm_out']); ?></td>
-                    <td class="border border-slate-900 p-1 text-center font-semibold"><?= $item['hours'] ? number_format($item['hours'], 2) : ''; ?></td>
+                    <td class="border border-slate-900 p-1 text-center font-semibold"><?= $item['has_log'] ? h($item['rendered_label']) : ''; ?></td>
                     <td class="border border-slate-900 p-1 text-center"><?= h($item['status']); ?></td>
                     <td class="border border-slate-900 p-1"><?= h($item['remarks']); ?></td>
                 </tr>
             <?php endforeach; ?>
-            <tr><td colspan="5" class="border border-slate-900 p-2 text-right font-bold">Monthly Total Hours</td><td class="border border-slate-900 p-2 text-center font-bold"><?= number_format($monthlyTotal, 2); ?></td><td colspan="2" class="border border-slate-900 p-2"></td></tr>
+            <tr><td colspan="5" class="border border-slate-900 p-2 text-right font-bold">Monthly Total Rendered Time</td><td class="border border-slate-900 p-2 text-center font-bold"><?= h(dtr_format_minutes($monthlyTotalMinutes)); ?></td><td colspan="2" class="border border-slate-900 p-2"></td></tr>
         </tbody>
     </table>
 

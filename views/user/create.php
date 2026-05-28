@@ -15,11 +15,14 @@ $formErrors = $_SESSION['form_errors'] ?? [];
 unset($_SESSION['success'], $_SESSION['error'], $_SESSION['old_input'], $_SESSION['form_errors']);
 
 $courseOptions = [];
+$majorsByCourse = [];
 try {
     $db = (new Database())->getConnection();
     $courseOptions = course_options($db, true);
+    $majorsByCourse = course_majors_grouped_by_value($db, true);
 } catch (Throwable $e) {
     $courseOptions = course_defaults();
+    $majorsByCourse = course_major_defaults();
 }
 
 $fieldValue = fn($field, $default = '') => h($oldInput[$field] ?? $default);
@@ -286,13 +289,7 @@ $fieldInputClass = fn($field) => !empty($formErrors[$field])
     ]))); ?>
 
     <script>
-    const majors = {
-        IT: ['MAJOR IN NETWORKING', 'MAJOR IN PROGRAMMING'],
-        ENGINEERING: ['CIVIL ENGINEERING', 'COMPUTER ENGINEERING', 'MECHANICAL ENGINEERING', 'ELECTRICAL ENGINEERING'],
-        BIT: ['HVACR', 'ELECTRONICS', 'DRAFTING', 'FOODTECH', 'FOOD PREP'],
-        FHTM: ['HOTEL MANAGEMENT', 'TOURISM'],
-        EDUC: ['BETLED', 'BEED']
-    };
+    const majors = <?= json_encode($majorsByCourse, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT); ?>;
 
     const courseSelect = document.getElementById('courseSelect');
     const majorSelect = document.getElementById('majorSelect');

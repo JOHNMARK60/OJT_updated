@@ -188,21 +188,21 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             }
         }
 
+        $selectedCourse = null;
         if ($oldInput['course'] === '') {
             $errors['course'] = "Please select a course.";
-        } elseif (!course_find_by_value($db, $oldInput['course'], true)) {
+        } else {
+            $selectedCourse = course_find_by_value($db, $oldInput['course'], true);
+        }
+
+        if ($oldInput['course'] !== '' && !$selectedCourse) {
             $errors['course'] = "Please select an active course from the list.";
         }
 
-        $majorsByCourse = [
-            'IT' => ['MAJOR IN NETWORKING', 'MAJOR IN PROGRAMMING'],
-            'ENGINEERING' => ['CIVIL ENGINEERING', 'COMPUTER ENGINEERING', 'MECHANICAL ENGINEERING', 'ELECTRICAL ENGINEERING'],
-            'BIT' => ['HVACR', 'ELECTRONICS', 'DRAFTING', 'FOODTECH', 'FOOD PREP'],
-            'FHTM' => ['HOTEL MANAGEMENT', 'TOURISM'],
-            'EDUC' => ['BETLED', 'BEED'],
-        ];
-        if (isset($majorsByCourse[$oldInput['course']]) && !in_array($oldInput['major'], $majorsByCourse[$oldInput['course']], true)) {
-            $errors['major'] = "Please select a valid major for this course.";
+        if ($selectedCourse && !course_major_is_valid($db, $selectedCourse, $oldInput['major'])) {
+            $errors['major'] = $oldInput['major'] === ''
+                ? "Please select a major for this course."
+                : "Please select a valid major for this course.";
         }
 
         $studentIdUpload = registration_validate_student_id_upload($_FILES['student_id_image'] ?? null, true, $studentIdUploadMax);

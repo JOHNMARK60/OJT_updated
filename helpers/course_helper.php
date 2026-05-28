@@ -11,6 +11,16 @@ function course_defaults() {
     ];
 }
 
+function course_major_defaults() {
+    return [
+        'IT' => ['MAJOR IN NETWORKING', 'MAJOR IN PROGRAMMING'],
+        'ENGINEERING' => ['CIVIL ENGINEERING', 'COMPUTER ENGINEERING', 'MECHANICAL ENGINEERING', 'ELECTRICAL ENGINEERING'],
+        'BIT' => ['HVACR', 'ELECTRONICS', 'DRAFTING', 'FOODTECH', 'FOOD PREP'],
+        'FHTM' => ['HOTEL MANAGEMENT', 'TOURISM'],
+        'EDUC' => ['BETLED', 'BEED'],
+    ];
+}
+
 function course_add_column_if_missing(PDO $db, $table, $column, $definition) {
     $stmt = $db->prepare("SELECT COUNT(*)
         FROM INFORMATION_SCHEMA.COLUMNS
@@ -39,11 +49,25 @@ function ensure_courses_table(PDO $db) {
         INDEX idx_courses_status (status)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
+    $db->exec("CREATE TABLE IF NOT EXISTS majors (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        course_id INT NOT NULL,
+        major_name VARCHAR(160) NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME NULL,
+        UNIQUE KEY unique_course_major (course_id, major_name),
+        INDEX idx_majors_course (course_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
     course_add_column_if_missing($db, 'courses', 'course_name', "VARCHAR(160) NOT NULL");
     course_add_column_if_missing($db, 'courses', 'course_code', "VARCHAR(40) NULL");
     course_add_column_if_missing($db, 'courses', 'status', "VARCHAR(20) NOT NULL DEFAULT 'active'");
     course_add_column_if_missing($db, 'courses', 'created_at', "TIMESTAMP DEFAULT CURRENT_TIMESTAMP");
     course_add_column_if_missing($db, 'courses', 'updated_at', "DATETIME NULL");
+    course_add_column_if_missing($db, 'majors', 'course_id', "INT NOT NULL");
+    course_add_column_if_missing($db, 'majors', 'major_name', "VARCHAR(160) NOT NULL");
+    course_add_column_if_missing($db, 'majors', 'created_at', "TIMESTAMP DEFAULT CURRENT_TIMESTAMP");
+    course_add_column_if_missing($db, 'majors', 'updated_at', "DATETIME NULL");
 
     foreach (course_defaults() as $course) {
         $code = $course['course_code'] ?: null;
@@ -66,6 +90,32 @@ function ensure_courses_table(PDO $db) {
             ':name' => $course['course_name'],
             ':code' => $code,
         ]);
+    }
+
+    foreach (course_major_defaults() as $courseCode => $majors) {
+        $courseStmt = $db->prepare("SELECT id FROM courses WHERE course_code = :code LIMIT 1");
+        $courseStmt->execute([':code' => $courseCode]);
+        $courseId = (int)$courseStmt->fetchColumn();
+        if ($courseId <= 0) {
+            continue;
+        }
+
+        foreach ($majors as $majorName) {
+            $check = $db->prepare("SELECT COUNT(*) FROM majors WHERE course_id = :course_id AND major_name = :major_name");
+            $check->execute([
+                ':course_id' => $courseId,
+                ':major_name' => $majorName,
+            ]);
+            if ((int)$check->fetchColumn() > 0) {
+                continue;
+            }
+
+            $insert = $db->prepare("INSERT INTO majors (course_id, major_name) VALUES (:course_id, :major_name)");
+            $insert->execute([
+                ':course_id' => $courseId,
+                ':major_name' => $majorName,
+            ]);
+        }
     }
 }
 
@@ -113,6 +163,75 @@ function course_labels_by_value(PDO $db) {
         $labels[(string)$course['course_name']] = course_display_label($course);
     }
     return $labels;
+}
+
+function course_majors_by_course_id(PDO $db, $courseId) {
+    ensure_courses_table($db);
+    $stmt = $db->prepare("SELECT * FROM majors WHERE course_id = :course_id ORDER BY major_name ASC");
+    $stmt->execute([':course_id' => (int)$courseId]);
+    return $stmt->fetchAll(PDO::FETCH_ASSOC);
+}
+
+function course_major_names(PDO $db, $courseId) {
+    return array_map(fn($major) => (string)$major['major_name'], course_majors_by_course_id($db, $courseId));
+}
+
+function course_majors_grouped_by_value(PDO $db, $activeOnly = true) {
+    ensure_courses_table($db);
+    $where = $activeOnly ? "WHERE c.status = 'active'" : '';
+    $stmt = $db->query("SELECT c.id AS course_id, c.course_name, c.course_code, m.major_name
+        FROM courses c
+        LEFT JOIN majors m ON m.course_id = c.id
+        $where
+        ORDER BY c.course_name ASC, m.major_name ASC");
+    $map = [];
+
+    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $keys = array_values(array_unique(array_filter([
+            trim((string)($row['course_code'] ?? '')),
+            trim((string)($row['course_name'] ?? '')),
+        ], fn($value) => $value !== '')));
+
+        foreach ($keys as $key) {
+            if (!isset($map[$key])) {
+                $map[$key] = [];
+            }
+            if (!empty($row['major_name']) && !in_array($row['major_name'], $map[$key], true)) {
+                $map[$key][] = $row['major_name'];
+            }
+        }
+    }
+
+    return $map;
+}
+
+function course_major_duplicate_exists(PDO $db, $courseId, $majorName, $excludeId = null) {
+    ensure_courses_table($db);
+    $params = [
+        ':course_id' => (int)$courseId,
+        ':major_name' => trim((string)$majorName),
+    ];
+    $sql = "SELECT COUNT(*) FROM majors WHERE course_id = :course_id AND major_name = :major_name";
+
+    if ($excludeId !== null) {
+        $sql .= " AND id != :id";
+        $params[':id'] = (int)$excludeId;
+    }
+
+    $stmt = $db->prepare($sql);
+    $stmt->execute($params);
+    return (int)$stmt->fetchColumn() > 0;
+}
+
+function course_major_is_valid(PDO $db, array $course, $majorName) {
+    $majorName = trim((string)$majorName);
+    $majors = course_major_names($db, (int)$course['id']);
+
+    if (!$majors) {
+        return true;
+    }
+
+    return in_array($majorName, $majors, true);
 }
 
 function course_duplicate_exists(PDO $db, $name, $code = '', $excludeId = null) {

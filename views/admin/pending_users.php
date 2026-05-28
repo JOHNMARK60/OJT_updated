@@ -44,7 +44,7 @@ dashboard_shell_start('admin', 'approvals', 'Account Approval', 'Review student 
             <option value="<?= h($value); ?>" <?= $status === $value ? 'selected' : ''; ?>><?= h($label); ?></option>
         <?php endforeach; ?>
     </select>
-    <button class="rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white sm:w-max"><?= icon_label('filter', 'Filter'); ?></button>
+    <button class="inline-flex min-h-11 w-full items-center justify-center whitespace-nowrap rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white sm:w-max"><?= icon_label('filter', 'Filter'); ?></button>
 </form>
 
 <section class="rounded-2xl border border-slate-100 bg-white shadow-sm">
@@ -53,7 +53,7 @@ dashboard_shell_start('admin', 'approvals', 'Account Approval', 'Review student 
             <h2 class="flex items-center gap-2 text-base font-bold text-slate-900"><?= ui_icon('shield', 'h-5 w-5 text-green-600'); ?>Pending Registered Users</h2>
             <p class="text-sm text-slate-500"><?= count($users); ?> registration<?= count($users) === 1 ? '' : 's'; ?> found.</p>
         </div>
-        <a href="user_management.php" class="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700"><?= icon_label('users', 'Manage Users'); ?></a>
+        <a href="user_management.php" class="inline-flex min-h-10 w-full items-center justify-center whitespace-nowrap rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 sm:w-auto"><?= icon_label('users', 'Manage Users'); ?></a>
     </div>
     <div class="overflow-x-auto">
         <table class="min-w-[980px] text-left text-sm">
@@ -64,7 +64,7 @@ dashboard_shell_start('admin', 'approvals', 'Account Approval', 'Review student 
                     <th class="px-6 py-4">Student ID</th>
                     <th class="px-6 py-4">Registered</th>
                     <th class="px-6 py-4">Status</th>
-                    <th class="px-6 py-4">Actions</th>
+                    <th class="w-[190px] px-6 py-4 text-center">Actions</th>
                 </tr>
             </thead>
             <tbody class="divide-y divide-slate-100">
@@ -99,21 +99,21 @@ dashboard_shell_start('admin', 'approvals', 'Account Approval', 'Review student 
                         </td>
                         <td class="px-6 py-4 text-slate-600"><?= h(date('M d, Y h:i A', strtotime($row['created_at']))); ?></td>
                         <td class="px-6 py-4"><?= status_badge($row['status'] ?? 'pending'); ?></td>
-                        <td class="px-6 py-4">
-                            <div class="flex flex-wrap gap-2">
-                                <form method="POST" action="../../controllers/admin/approve_user.php" data-swal-confirm data-swal-title="Approve this account?" data-swal-text="The student will be allowed to sign in." data-swal-icon="question" data-swal-confirm-text="Approve">
+                        <td class="w-[190px] px-6 py-4 align-top">
+                            <div class="grid min-w-[10rem] grid-cols-2 gap-2">
+                                <form method="POST" action="../../controllers/admin/approve_user.php" class="contents" data-swal-confirm data-swal-title="Approve this account?" data-swal-text="The student will be allowed to sign in." data-swal-icon="question" data-swal-confirm-text="Approve">
                                     <?= csrf_field(); ?>
                                     <input type="hidden" name="user_id" value="<?= (int)$row['id']; ?>">
                                     <input type="hidden" name="action" value="approve">
                                     <input type="hidden" name="return_to" value="../../views/admin/pending_users.php?status=<?= h(urlencode($status)); ?>">
-                                    <button class="rounded-lg bg-green-600 px-3 py-2 text-xs font-semibold text-white"><?= icon_label('check', 'Approve', 'h-3.5 w-3.5'); ?></button>
+                                    <button class="inline-flex min-h-9 w-full items-center justify-center whitespace-nowrap rounded-lg bg-green-600 px-3 py-2 text-xs font-semibold text-white"><?= icon_label('check', 'Approve', 'h-3.5 w-3.5'); ?></button>
                                 </form>
-                                <form method="POST" action="../../controllers/admin/approve_user.php" data-swal-confirm data-swal-title="Reject this account?" data-swal-text="The student will not be able to sign in." data-swal-icon="warning" data-swal-confirm-text="Reject" data-swal-confirm-color="#dc2626">
+                                <form method="POST" action="../../controllers/admin/approve_user.php" class="contents" data-swal-confirm data-swal-title="Reject this account?" data-swal-text="The student will not be able to sign in." data-swal-icon="warning" data-swal-confirm-text="Reject" data-swal-confirm-color="#dc2626">
                                     <?= csrf_field(); ?>
                                     <input type="hidden" name="user_id" value="<?= (int)$row['id']; ?>">
                                     <input type="hidden" name="action" value="reject">
                                     <input type="hidden" name="return_to" value="../../views/admin/pending_users.php?status=<?= h(urlencode($status)); ?>">
-                                    <button class="rounded-lg bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 ring-1 ring-red-100"><?= icon_label('x', 'Reject', 'h-3.5 w-3.5'); ?></button>
+                                    <button class="inline-flex min-h-9 w-full items-center justify-center whitespace-nowrap rounded-lg bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 ring-1 ring-red-100"><?= icon_label('x', 'Reject', 'h-3.5 w-3.5'); ?></button>
                                 </form>
                             </div>
                         </td>

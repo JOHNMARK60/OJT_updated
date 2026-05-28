@@ -95,6 +95,9 @@ class Database {
             activity TEXT NULL,
             task_done TEXT NULL,
             hours_rendered DECIMAL(8,2) DEFAULT 0,
+            rendered_minutes INT DEFAULT 0,
+            time_in TIME NULL,
+            time_out TIME NULL,
             am_in TIME NULL,
             am_out TIME NULL,
             pm_in TIME NULL,
@@ -164,6 +167,16 @@ class Database {
             INDEX idx_courses_status (status)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
+        $this->conn->exec("CREATE TABLE IF NOT EXISTS majors (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            course_id INT NOT NULL,
+            major_name VARCHAR(160) NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME NULL,
+            UNIQUE KEY unique_course_major (course_id, major_name),
+            INDEX idx_majors_course (course_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
         $this->conn->exec("CREATE TABLE IF NOT EXISTS notifications (
             id INT AUTO_INCREMENT PRIMARY KEY,
             user_id INT NULL,
@@ -206,11 +219,19 @@ class Database {
         $this->addColumnIfMissing('courses', 'created_at', "TIMESTAMP DEFAULT CURRENT_TIMESTAMP");
         $this->addColumnIfMissing('courses', 'updated_at', "DATETIME NULL");
 
+        $this->addColumnIfMissing('majors', 'course_id', "INT NOT NULL");
+        $this->addColumnIfMissing('majors', 'major_name', "VARCHAR(160) NOT NULL");
+        $this->addColumnIfMissing('majors', 'created_at', "TIMESTAMP DEFAULT CURRENT_TIMESTAMP");
+        $this->addColumnIfMissing('majors', 'updated_at', "DATETIME NULL");
+
         $this->addColumnIfMissing('daily_logs', 'user_id', "INT NULL");
         $this->addColumnIfMissing('daily_logs', 'student_id', "INT NULL");
         $this->addColumnIfMissing('daily_logs', 'activity', "TEXT NULL");
         $this->addColumnIfMissing('daily_logs', 'task_done', "TEXT NULL");
         $this->addColumnIfMissing('daily_logs', 'hours_rendered', "DECIMAL(8,2) DEFAULT 0");
+        $this->addColumnIfMissing('daily_logs', 'rendered_minutes', "INT DEFAULT 0");
+        $this->addColumnIfMissing('daily_logs', 'time_in', "TIME NULL");
+        $this->addColumnIfMissing('daily_logs', 'time_out', "TIME NULL");
         $this->addColumnIfMissing('daily_logs', 'am_in', "TIME NULL");
         $this->addColumnIfMissing('daily_logs', 'am_out', "TIME NULL");
         $this->addColumnIfMissing('daily_logs', 'pm_in', "TIME NULL");
@@ -231,7 +252,7 @@ class Database {
         $this->addColumnIfMissing('activity_sessions', 'status', "VARCHAR(30) DEFAULT 'active'");
         $this->addColumnIfMissing('activity_sessions', 'updated_at', "DATETIME NULL");
 
-        foreach (['users', 'daily_logs', 'activity_sessions', 'audit_logs', 'notifications', 'password_resets', 'courses'] as $table) {
+        foreach (['users', 'daily_logs', 'activity_sessions', 'audit_logs', 'notifications', 'password_resets', 'courses', 'majors'] as $table) {
             $this->ensureInnoDb($table);
         }
 
@@ -247,8 +268,13 @@ class Database {
         $this->addIndexIfMissing('users', 'idx_users_approved_by', "approved_by");
         $this->addIndexIfMissing('activity_sessions', 'idx_activity_open', "user_id, logout_time, status");
         $this->addIndexIfMissing('courses', 'idx_courses_status', "status");
+        $this->addIndexIfMissing('majors', 'idx_majors_course', "course_id");
         $this->addDailyLogsUniqueUserDateIfMissing();
+        $this->addCourseMajorUniqueIfMissing();
+        $this->backfillRenderedMinutes();
+        $this->approvePendingDailyLogs();
         $this->seedDefaultCourses();
+        $this->seedDefaultMajors();
         $this->addForeignKeysIfSafe();
     }
 
@@ -375,6 +401,77 @@ class Database {
         }
     }
 
+    private function addCourseMajorUniqueIfMissing() {
+        if ($this->indexExists('majors', 'unique_course_major')) {
+            return;
+        }
+
+        $duplicateStmt = $this->conn->query("SELECT COUNT(*) FROM (
+            SELECT course_id, major_name
+            FROM majors
+            GROUP BY course_id, major_name
+            HAVING COUNT(*) > 1
+        ) duplicate_majors");
+
+        if ((int)$duplicateStmt->fetchColumn() > 0) {
+            return;
+        }
+
+        $this->conn->exec("CREATE UNIQUE INDEX `unique_course_major` ON `majors` (`course_id`, `major_name`)");
+    }
+
+    private function approvePendingDailyLogs() {
+        $this->conn->exec("UPDATE daily_logs
+            SET status = 'Approved',
+                reviewed_at = COALESCE(reviewed_at, NOW())
+            WHERE status = 'Pending'");
+    }
+
+    private function backfillRenderedMinutes() {
+        $this->conn->exec("UPDATE daily_logs
+            SET rendered_minutes = ROUND(COALESCE(hours_rendered, 0) * 60)
+            WHERE COALESCE(rendered_minutes, 0) = 0
+                AND COALESCE(hours_rendered, 0) > 0");
+    }
+
+    private function seedDefaultMajors() {
+        $defaults = [
+            'IT' => ['MAJOR IN NETWORKING', 'MAJOR IN PROGRAMMING'],
+            'ENGINEERING' => ['CIVIL ENGINEERING', 'COMPUTER ENGINEERING', 'MECHANICAL ENGINEERING', 'ELECTRICAL ENGINEERING'],
+            'BIT' => ['HVACR', 'ELECTRONICS', 'DRAFTING', 'FOODTECH', 'FOOD PREP'],
+            'FHTM' => ['HOTEL MANAGEMENT', 'TOURISM'],
+            'EDUC' => ['BETLED', 'BEED'],
+        ];
+
+        foreach ($defaults as $courseCode => $majors) {
+            $courseStmt = $this->conn->prepare("SELECT id FROM courses WHERE course_code = :code LIMIT 1");
+            $courseStmt->execute([':code' => $courseCode]);
+            $courseId = (int)$courseStmt->fetchColumn();
+            if ($courseId <= 0) {
+                continue;
+            }
+
+            foreach ($majors as $majorName) {
+                $check = $this->conn->prepare("SELECT COUNT(*) FROM majors WHERE course_id = :course_id AND major_name = :major_name");
+                $check->execute([
+                    ':course_id' => $courseId,
+                    ':major_name' => $majorName,
+                ]);
+
+                if ((int)$check->fetchColumn() > 0) {
+                    continue;
+                }
+
+                $insert = $this->conn->prepare("INSERT INTO majors (course_id, major_name)
+                    VALUES (:course_id, :major_name)");
+                $insert->execute([
+                    ':course_id' => $courseId,
+                    ':major_name' => $majorName,
+                ]);
+            }
+        }
+    }
+
     private function addForeignKeysIfSafe() {
         $this->addForeignKeyIfSafe('fk_daily_logs_user', 'daily_logs', 'user_id', 'users', 'id', 'SET NULL', 'CASCADE');
         $this->addForeignKeyIfSafe('fk_daily_logs_reviewed_by', 'daily_logs', 'reviewed_by', 'users', 'id', 'SET NULL', 'CASCADE');
@@ -384,6 +481,7 @@ class Database {
         $this->addForeignKeyIfSafe('fk_password_resets_user', 'password_resets', 'user_id', 'users', 'id', 'CASCADE', 'CASCADE');
         $this->addForeignKeyIfSafe('fk_users_approved_by', 'users', 'approved_by', 'users', 'id', 'SET NULL', 'CASCADE');
         $this->addForeignKeyIfSafe('fk_users_archived_by', 'users', 'archived_by', 'users', 'id', 'SET NULL', 'CASCADE');
+        $this->addForeignKeyIfSafe('fk_majors_course', 'majors', 'course_id', 'courses', 'id', 'CASCADE', 'CASCADE');
     }
 
     private function addForeignKeyIfSafe($constraint, $table, $column, $referencedTable, $referencedColumn, $onDelete, $onUpdate) {

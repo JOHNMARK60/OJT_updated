@@ -26,6 +26,102 @@ function redirect_course_management() {
 }
 
 try {
+    if (in_array($action, ['create_major', 'update_major', 'delete_major'], true)) {
+        $majorId = (int)($_POST['major_id'] ?? 0);
+        $majorName = trim(preg_replace('/\s+/', ' ', (string)($_POST['major_name'] ?? '')));
+
+        if ($action === 'create_major') {
+            if ($courseId <= 0 || $majorName === '') {
+                $_SESSION['error_msg'] = "Course and major name are required.";
+                redirect_course_management();
+            }
+
+            $course = $db->prepare("SELECT id, course_name FROM courses WHERE id = :id LIMIT 1");
+            $course->execute([':id' => $courseId]);
+            $courseRow = $course->fetch(PDO::FETCH_ASSOC);
+            if (!$courseRow) {
+                $_SESSION['error_msg'] = "Course not found.";
+                redirect_course_management();
+            }
+
+            if (course_major_duplicate_exists($db, $courseId, $majorName)) {
+                $_SESSION['error_msg'] = "This major already exists under the selected course.";
+                redirect_course_management();
+            }
+
+            $stmt = $db->prepare("INSERT INTO majors (course_id, major_name) VALUES (:course_id, :major_name)");
+            $stmt->execute([
+                ':course_id' => $courseId,
+                ':major_name' => $majorName,
+            ]);
+            audit_log($db, $_SESSION['user_id'], 'create_major', 'Created major: ' . $majorName);
+            $_SESSION['success_msg'] = "Major added successfully.";
+            redirect_course_management();
+        }
+
+        if ($majorId <= 0) {
+            $_SESSION['error_msg'] = "Major not found.";
+            redirect_course_management();
+        }
+
+        $currentMajor = $db->prepare("SELECT m.*, c.course_name
+            FROM majors m
+            JOIN courses c ON c.id = m.course_id
+            WHERE m.id = :id
+            LIMIT 1");
+        $currentMajor->execute([':id' => $majorId]);
+        $major = $currentMajor->fetch(PDO::FETCH_ASSOC);
+        if (!$major) {
+            $_SESSION['error_msg'] = "Major not found.";
+            redirect_course_management();
+        }
+
+        if ($action === 'update_major') {
+            if ($majorName === '') {
+                $_SESSION['error_msg'] = "Major name is required.";
+                redirect_course_management();
+            }
+
+            if (course_major_duplicate_exists($db, (int)$major['course_id'], $majorName, $majorId)) {
+                $_SESSION['error_msg'] = "This major already exists under the selected course.";
+                redirect_course_management();
+            }
+
+            $stmt = $db->prepare("UPDATE majors SET major_name = :major_name, updated_at = NOW() WHERE id = :id");
+            $stmt->execute([
+                ':major_name' => $majorName,
+                ':id' => $majorId,
+            ]);
+
+            $syncUsers = $db->prepare("UPDATE users
+                SET major = :new_major, updated_at = NOW()
+                WHERE course IN (
+                    SELECT course_code FROM courses WHERE id = :course_id_code
+                    UNION
+                    SELECT course_name FROM courses WHERE id = :course_id_name
+                )
+                AND major = :old_major");
+            $syncUsers->execute([
+                ':new_major' => $majorName,
+                ':course_id_code' => (int)$major['course_id'],
+                ':course_id_name' => (int)$major['course_id'],
+                ':old_major' => $major['major_name'],
+            ]);
+
+            audit_log($db, $_SESSION['user_id'], 'update_major', 'Updated major ID ' . $majorId);
+            $_SESSION['success_msg'] = "Major updated successfully.";
+            redirect_course_management();
+        }
+
+        if ($action === 'delete_major') {
+            $delete = $db->prepare("DELETE FROM majors WHERE id = :id");
+            $delete->execute([':id' => $majorId]);
+            audit_log($db, $_SESSION['user_id'], 'delete_major', 'Deleted major ID ' . $majorId);
+            $_SESSION['success_msg'] = "Major deleted successfully.";
+            redirect_course_management();
+        }
+    }
+
     if (in_array($action, ['create', 'update'], true)) {
         $name = trim(preg_replace('/\s+/', ' ', (string)($_POST['course_name'] ?? '')));
         $code = strtoupper(trim(preg_replace('/\s+/', ' ', (string)($_POST['course_code'] ?? ''))));
@@ -163,6 +259,9 @@ try {
             $_SESSION['error_msg'] = "This course is assigned to users. Deactivate it instead of deleting.";
             redirect_course_management();
         }
+
+        $deleteMajors = $db->prepare("DELETE FROM majors WHERE course_id = :id");
+        $deleteMajors->execute([':id' => $courseId]);
 
         $delete = $db->prepare("DELETE FROM courses WHERE id = :id");
         $delete->execute([':id' => $courseId]);

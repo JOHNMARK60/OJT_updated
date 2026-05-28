@@ -279,7 +279,7 @@ function sidebar_link($href, $label, $active = false, $icon = 'file') {
             ? 'text-red-600 hover:bg-red-50 hover:text-red-700'
             : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900');
 
-    return '<a href="' . h($href) . '" title="' . h($label) . '" class="flex h-12 min-w-12 items-center justify-center gap-3 rounded-xl px-3 text-sm font-semibold lg:h-auto lg:min-w-0 lg:justify-start lg:px-4 lg:py-3 ' . $class . '">' . ui_icon($icon, 'h-5 w-5 shrink-0') . '<span class="hidden lg:inline">' . h($label) . '</span></a>';
+    return '<a href="' . h($href) . '" title="' . h($label) . '" class="flex h-12 min-w-12 shrink-0 items-center justify-center gap-3 rounded-xl px-3 text-sm font-semibold transition lg:h-auto lg:w-full lg:min-w-0 lg:justify-start lg:px-4 lg:py-3 ' . $class . '">' . ui_icon($icon, 'h-5 w-5 shrink-0') . '<span class="hidden min-w-0 truncate lg:inline">' . h($label) . '</span></a>';
 }
 
 function notification_time_label($timestamp) {
@@ -442,7 +442,7 @@ function dashboard_shell_start($role, $active, $title, $subtitle, $userName, $pr
         ['user_management.php', 'Manage Users', 'users', 'users'],
         ['course_management.php', 'Courses', 'courses', 'graduation'],
         ['archive_users.php', 'Archive Users', 'archive', 'history'],
-        ['pending_logs.php', 'Pending Logs', 'logs', 'clipboard'],
+        ['pending_logs.php', 'Daily Logs', 'logs', 'clipboard'],
         ['dtr_reports.php', 'DTR Reports', 'dtr', 'file'],
         ['audit_logs.php', 'Audit Logs', 'audit', 'shield'],
     ] : [
@@ -451,6 +451,7 @@ function dashboard_shell_start($role, $active, $title, $subtitle, $userName, $pr
         ['view_logs.php', 'Activity History', 'history', 'history'],
         ['dtr.php', 'DTR / Print Report', 'dtr', 'file'],
         ['account_settings.php', 'Account Settings', 'settings', 'settings'],
+        ['my_daily_logs.php', 'My Daily Logs', 'my_logs', 'clipboard'],
     ];
     $notifications = [];
     $unreadCount = 0;
@@ -475,7 +476,7 @@ function dashboard_shell_start($role, $active, $title, $subtitle, $userName, $pr
                 <div class="text-xs text-slate-500">' . ($isAdmin ? 'Admin Console' : 'Student Workspace') . '</div>
             </div>
         </div>
-        <nav class="flex h-full items-center justify-around gap-1 overflow-x-auto lg:block lg:h-auto lg:space-y-1 lg:overflow-visible">';
+        <nav class="flex h-full items-center justify-start gap-1 overflow-x-auto lg:block lg:h-auto lg:space-y-1 lg:overflow-visible">';
     foreach ($links as $link) {
         echo sidebar_link($link[0], $link[1], $active === $link[2], $link[3]);
     }

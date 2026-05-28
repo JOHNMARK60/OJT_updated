@@ -56,7 +56,7 @@ dashboard_shell_start('admin', 'audit', 'Audit Logs', 'Review and filter recent 
             <option value="<?= h($value); ?>" <?= $course === $value ? 'selected' : ''; ?>><?= h($label); ?></option>
         <?php endforeach; ?>
     </select>
-    <button class="rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white"><?= icon_label('filter', 'Filter'); ?></button>
+    <button class="inline-flex min-h-11 w-full items-center justify-center whitespace-nowrap rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white"><?= icon_label('filter', 'Filter'); ?></button>
 </form>
 
 <section class="overflow-hidden rounded-2xl bg-white shadow-sm">
@@ -65,7 +65,7 @@ dashboard_shell_start('admin', 'audit', 'Audit Logs', 'Review and filter recent 
             <h2 class="flex items-center gap-2 text-base font-bold text-slate-900"><?= ui_icon('shield', 'h-5 w-5 text-green-600'); ?>System Activity</h2>
             <p class="text-sm text-slate-500">Showing <?= count($logs); ?> audit entr<?= count($logs) === 1 ? 'y' : 'ies'; ?><?= $course !== 'All' ? ' for ' . h($courses[$course]) : ''; ?>.</p>
         </div>
-        <a href="admin_dashboard.php" class="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700"><?= icon_label('dashboard', 'Dashboard'); ?></a>
+        <a href="admin_dashboard.php" class="inline-flex min-h-10 w-full items-center justify-center whitespace-nowrap rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 sm:w-auto"><?= icon_label('dashboard', 'Dashboard'); ?></a>
     </div>
     <div class="overflow-x-auto">
         <table class="min-w-[760px] text-left text-sm">

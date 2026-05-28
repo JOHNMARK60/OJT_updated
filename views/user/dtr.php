@@ -22,10 +22,13 @@ $start = $dtr['start'];
 $end = $dtr['end'];
 $dtrDays = $dtr['rows'];
 $total = $dtr['total'];
+$totalMinutes = (int)($dtr['total_minutes'] ?? dtr_minutes_from_hours($total));
 $dailyTargetHours = $dtr['daily_target_hours'];
+$dailyTargetMinutes = (int)($dtr['daily_target_minutes'] ?? dtr_minutes_from_hours($dailyTargetHours));
 $loggedDays = $dtr['logged_days'];
 $targetMetDays = $dtr['target_met_days'];
 $targetRemainingTotal = $dtr['target_remaining_total'];
+$targetRemainingMinutes = (int)($dtr['target_remaining_minutes'] ?? dtr_minutes_from_hours($targetRemainingTotal));
 
 layout_head('DTR Report | OJT');
 dashboard_shell_start('student', 'dtr', 'Daily Time Record', 'Print or export your official OJT DTR.', $user['name'] ?? 'Student', $user['profile_pic'] ?? null);
@@ -63,12 +66,12 @@ dashboard_shell_start('student', 'dtr', 'Daily Time Record', 'Print or export yo
         <h2 class="mt-1 text-lg font-bold text-slate-950"><?= h($user['name'] ?? 'Student Trainee'); ?></h2>
         <div class="mt-4 grid grid-cols-2 gap-3 text-sm">
             <div class="rounded-xl bg-slate-50 p-3">
-                <div class="text-xs font-semibold uppercase text-slate-500">Total Hours</div>
-                <div class="mt-1 text-xl font-bold text-slate-900"><?= number_format($total, 2); ?></div>
+                <div class="text-xs font-semibold uppercase text-slate-500">Total Rendered Time</div>
+                <div class="mt-1 text-xl font-bold text-slate-900"><?= h(dtr_format_minutes($totalMinutes)); ?></div>
             </div>
             <div class="rounded-xl bg-slate-50 p-3">
                 <div class="text-xs font-semibold uppercase text-slate-500">Daily Target</div>
-                <div class="mt-1 text-xl font-bold text-slate-900"><?= number_format($dailyTargetHours, 2); ?>h</div>
+                <div class="mt-1 text-xl font-bold text-slate-900"><?= h(dtr_format_minutes($dailyTargetMinutes)); ?></div>
             </div>
             <div class="rounded-xl bg-slate-50 p-3">
                 <div class="text-xs font-semibold uppercase text-slate-500">Target Met</div>
@@ -76,7 +79,7 @@ dashboard_shell_start('student', 'dtr', 'Daily Time Record', 'Print or export yo
             </div>
             <div class="rounded-xl bg-slate-50 p-3">
                 <div class="text-xs font-semibold uppercase text-slate-500">Remaining</div>
-                <div class="mt-1 text-xl font-bold text-slate-900"><?= number_format($targetRemainingTotal, 2); ?>h</div>
+                <div class="mt-1 text-xl font-bold text-slate-900"><?= h(dtr_format_minutes($targetRemainingMinutes)); ?></div>
             </div>
             <div class="rounded-xl bg-slate-50 p-3">
                 <div class="text-xs font-semibold uppercase text-slate-500">Report Type</div>
@@ -106,7 +109,7 @@ dashboard_shell_start('student', 'dtr', 'Daily Time Record', 'Print or export yo
                     </div>
                 </div>
                 <div class="mt-3 flex items-center justify-between rounded-xl bg-green-50 px-3 py-2 text-sm">
-                    <span class="font-semibold text-green-700">Hours / Target</span>
+                    <span class="font-semibold text-green-700">Total Rendered Time / Target</span>
                     <span class="font-bold text-green-900"><?= h($item['hours_target']); ?></span>
                 </div>
                 <div class="mt-2 text-right text-xs font-semibold <?= h($item['target_class']); ?>"><?= h($item['target_label']); ?></div>
@@ -123,7 +126,7 @@ dashboard_shell_start('student', 'dtr', 'Daily Time Record', 'Print or export yo
         <div class="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">OJT Attendance Monitoring System</div>
         <h2 class="mt-1 text-2xl font-extrabold uppercase text-slate-950">Daily Time Record</h2>
         <p class="text-sm text-slate-600">For the month of <?= h(date('F Y', strtotime($start))); ?></p>
-        <p class="text-xs text-slate-500">Daily target: <?= number_format($dailyTargetHours, 2); ?> hours</p>
+        <p class="text-xs text-slate-500">Daily target: <?= h(dtr_format_minutes($dailyTargetMinutes)); ?></p>
     </div>
 
     <div class="mt-8 grid gap-x-8 gap-y-3 text-xs sm:grid-cols-2 sm:text-sm">
@@ -139,7 +142,7 @@ dashboard_shell_start('student', 'dtr', 'Daily Time Record', 'Print or export yo
                 <th rowspan="2" class="border border-slate-900 p-1.5">Day</th>
                 <th colspan="2" class="border border-slate-900 p-1.5">AM</th>
                 <th colspan="2" class="border border-slate-900 p-1.5">PM</th>
-                <th rowspan="2" class="border border-slate-900 p-1.5">Hours / Target</th>
+                <th rowspan="2" class="border border-slate-900 p-1.5">Total Rendered Time / Target</th>
                 <th rowspan="2" class="border border-slate-900 p-1.5">Status</th>
                 <th rowspan="2" class="border border-slate-900 p-1.5">Remarks</th>
             </tr>
@@ -164,8 +167,8 @@ dashboard_shell_start('student', 'dtr', 'Daily Time Record', 'Print or export yo
                 </tr>
             <?php endforeach; ?>
             <tr>
-                <td colspan="5" class="border border-slate-900 p-2 text-right font-bold">Monthly Total Hours</td>
-                <td class="border border-slate-900 p-2 text-center font-bold"><?= number_format($total, 2); ?></td>
+                <td colspan="5" class="border border-slate-900 p-2 text-right font-bold">Monthly Total Rendered Time</td>
+                <td class="border border-slate-900 p-2 text-center font-bold"><?= h(dtr_format_minutes($totalMinutes)); ?></td>
                 <td colspan="2" class="border border-slate-900 p-2"></td>
             </tr>
         </tbody>

@@ -4,6 +4,7 @@ require_once "../../config/database.php";
 require_once "../../helpers/auth_helper.php";
 require_once "../../helpers/csrf_helper.php";
 require_once "../../helpers/ui_helper.php";
+require_once "../../helpers/dtr_helper.php";
 
 require_role('admin');
 csrf_bootstrap();
@@ -73,7 +74,7 @@ dashboard_shell_start('admin', 'archive', 'Archive Users', 'View archived accoun
             <option value="<?= h($value); ?>" <?= $role === $value ? 'selected' : ''; ?>><?= h($label); ?></option>
         <?php endforeach; ?>
     </select>
-    <button class="rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white"><?= icon_label('filter', 'Filter'); ?></button>
+    <button class="inline-flex min-h-11 w-full items-center justify-center whitespace-nowrap rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white"><?= icon_label('filter', 'Filter'); ?></button>
 </form>
 
 <section class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_420px]">
@@ -83,7 +84,7 @@ dashboard_shell_start('admin', 'archive', 'Archive Users', 'View archived accoun
                 <h2 class="flex items-center gap-2 text-base font-bold text-slate-900"><?= ui_icon('history', 'h-5 w-5 text-amber-600'); ?>Archived Accounts</h2>
                 <p class="text-sm text-slate-500"><?= count($users); ?> archived account<?= count($users) === 1 ? '' : 's'; ?> found.</p>
             </div>
-            <a href="user_management.php" class="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700"><?= icon_label('users', 'Active Users'); ?></a>
+            <a href="user_management.php" class="inline-flex min-h-10 w-full items-center justify-center whitespace-nowrap rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 sm:w-auto"><?= icon_label('users', 'Active Users'); ?></a>
         </div>
         <div class="overflow-x-auto">
             <table class="min-w-[820px] text-left text-sm">
@@ -93,7 +94,7 @@ dashboard_shell_start('admin', 'archive', 'Archive Users', 'View archived accoun
                         <th class="px-6 py-4">Role</th>
                         <th class="px-6 py-4">Course / ID</th>
                         <th class="px-6 py-4">Archived</th>
-                        <th class="px-6 py-4">Actions</th>
+                        <th class="w-[190px] px-6 py-4 text-center">Actions</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
@@ -115,13 +116,13 @@ dashboard_shell_start('admin', 'archive', 'Archive Users', 'View archived accoun
                                 <div class="font-semibold text-slate-800"><?= h($row['archived_at'] ?: $row['deleted_at']); ?></div>
                                 <div class="text-xs text-slate-500">By <?= h($row['archived_by_name'] ?: 'System'); ?></div>
                             </td>
-                            <td class="px-6 py-4">
-                                <div class="flex flex-wrap gap-2">
-                                    <a href="archive_users.php?<?= h(http_build_query(array_filter(['search' => $search, 'role' => $role !== 'All' ? $role : null, 'id' => (int)$row['id']]))); ?>" class="rounded-lg bg-green-50 px-3 py-2 text-xs font-semibold text-green-700 ring-1 ring-green-100"><?= icon_label('file', 'Details', 'h-3.5 w-3.5'); ?></a>
-                                    <form method="POST" action="../../controllers/admin/restore_user.php" data-swal-confirm data-swal-title="Restore this user?" data-swal-text="The account will return to active user lists and can sign in again." data-swal-icon="question" data-swal-confirm-text="Restore user">
+                            <td class="w-[190px] px-6 py-4 align-top">
+                                <div class="grid min-w-[10rem] grid-cols-2 gap-2">
+                                    <a href="archive_users.php?<?= h(http_build_query(array_filter(['search' => $search, 'role' => $role !== 'All' ? $role : null, 'id' => (int)$row['id']]))); ?>" class="inline-flex min-h-9 w-full items-center justify-center whitespace-nowrap rounded-lg bg-green-50 px-3 py-2 text-xs font-semibold text-green-700 ring-1 ring-green-100"><?= icon_label('file', 'Details', 'h-3.5 w-3.5'); ?></a>
+                                    <form method="POST" action="../../controllers/admin/restore_user.php" class="contents" data-swal-confirm data-swal-title="Restore this user?" data-swal-text="The account will return to active user lists and can sign in again." data-swal-icon="question" data-swal-confirm-text="Restore user">
                                         <?= csrf_field(); ?>
                                         <input type="hidden" name="id" value="<?= (int)$row['id']; ?>">
-                                        <button class="rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white"><?= icon_label('check', 'Restore', 'h-3.5 w-3.5'); ?></button>
+                                        <button class="inline-flex min-h-9 w-full items-center justify-center whitespace-nowrap rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white"><?= icon_label('check', 'Restore', 'h-3.5 w-3.5'); ?></button>
                                     </form>
                                 </div>
                             </td>
@@ -158,7 +159,7 @@ dashboard_shell_start('admin', 'archive', 'Archive Users', 'View archived accoun
                 <form method="POST" action="../../controllers/admin/restore_user.php" class="mt-5" data-swal-confirm data-swal-title="Restore this user?" data-swal-text="The account will return to active user lists and can sign in again." data-swal-icon="question" data-swal-confirm-text="Restore user">
                     <?= csrf_field(); ?>
                     <input type="hidden" name="id" value="<?= (int)$selectedUser['id']; ?>">
-                    <button class="w-full rounded-xl bg-green-600 px-4 py-3 text-sm font-semibold text-white"><?= icon_label('check', 'Restore Account'); ?></button>
+                    <button class="inline-flex min-h-11 w-full items-center justify-center whitespace-nowrap rounded-xl bg-green-600 px-4 py-3 text-sm font-semibold text-white"><?= icon_label('check', 'Restore Account'); ?></button>
                 </form>
             </div>
 
@@ -178,7 +179,7 @@ dashboard_shell_start('admin', 'archive', 'Archive Users', 'View archived accoun
                                 <?= status_badge($log['status']); ?>
                             </div>
                             <p class="mt-2 line-clamp-2 text-slate-600"><?= h($log['task_done'] ?: $log['activity']); ?></p>
-                            <div class="mt-2 text-xs font-semibold text-green-700"><?= h($log['hours_rendered']); ?> hour<?= (float)$log['hours_rendered'] == 1.0 ? '' : 's'; ?></div>
+                            <div class="mt-2 text-xs font-semibold text-green-700"><?= h(dtr_format_minutes(dtr_log_rendered_minutes($log))); ?></div>
                         </div>
                     <?php endforeach; ?>
                 </div>
@@ -197,7 +198,7 @@ dashboard_shell_start('admin', 'archive', 'Archive Users', 'View archived accoun
                         <div class="px-5 py-4 text-sm">
                             <div class="font-semibold text-slate-800"><?= h($session['login_time']); ?></div>
                             <div class="text-xs text-slate-500">Out: <?= h($session['logout_time'] ?: 'Open'); ?> | <?= h($session['status']); ?></div>
-                            <div class="mt-2 text-xs font-semibold text-green-700"><?= number_format(((int)$session['duration_seconds']) / 3600, 2); ?> hours</div>
+                            <div class="mt-2 text-xs font-semibold text-green-700"><?= h(dtr_format_minutes(dtr_minutes_from_seconds((int)$session['duration_seconds']))); ?></div>
                         </div>
                     <?php endforeach; ?>
                 </div>

@@ -3,6 +3,7 @@ session_start();
 require_once "../../config/database.php";
 require_once "../../helpers/auth_helper.php";
 require_once "../../helpers/ui_helper.php";
+require_once "../../helpers/dtr_helper.php";
 require_role('student');
 
 if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'student') {
@@ -35,7 +36,7 @@ dashboard_shell_start('student', 'history', 'Activity History', 'Review submitte
                 <tr>
                     <th class="px-6 py-4">Date</th>
                     <th class="px-6 py-4">Activity</th>
-                    <th class="px-6 py-4">Hours</th>
+                    <th class="px-6 py-4">Total Rendered Time</th>
                     <th class="px-6 py-4">Status</th>
                     <th class="px-6 py-4">Admin Feedback</th>
                 </tr>
@@ -47,10 +48,10 @@ dashboard_shell_start('student', 'history', 'Activity History', 'Review submitte
                 <?php foreach ($logs as $log): ?>
                     <tr>
                         <td class="px-6 py-4 font-semibold text-slate-800"><?= h(date('M d, Y', strtotime($log['log_date']))); ?></td>
-                        <td class="max-w-xl px-6 py-4 text-slate-600"><?= h($log['activity'] ?: $log['task_done']); ?></td>
-                        <td class="px-6 py-4 font-semibold"><?= h($log['hours_rendered']); ?>h</td>
+                        <td class="max-w-xl px-6 py-4 text-slate-600"><?= h(($log['activity'] ?: $log['task_done']) ?: 'No daily activity yet'); ?></td>
+                        <td class="px-6 py-4 font-semibold"><?= h(dtr_format_minutes(dtr_log_rendered_minutes($log))); ?></td>
                         <td class="px-6 py-4"><?= status_badge($log['status']); ?></td>
-                        <td class="px-6 py-4 text-slate-500"><?= $log['admin_comment'] ? h($log['admin_comment']) : 'Waiting for feedback'; ?></td>
+                        <td class="px-6 py-4 text-slate-500"><?= $log['admin_comment'] ? h($log['admin_comment']) : 'No feedback'; ?></td>
                     </tr>
                 <?php endforeach; ?>
             </tbody>

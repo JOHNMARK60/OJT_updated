@@ -15,7 +15,7 @@ class Log {
     public function create() {
         $query = "INSERT INTO " . $this->table_name . " 
                 (student_id, log_date, task_done, hours_rendered, status) 
-                VALUES (:student_id, :log_date, :task_done, :hours_rendered, 'Pending')";
+                VALUES (:student_id, :log_date, :task_done, :hours_rendered, 'Approved')";
 
         $stmt = $this->conn->prepare($query);
 

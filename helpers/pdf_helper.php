@@ -87,6 +87,24 @@ function pdf_time_label($value) {
     return $time ? date('h:i A', $time) : pdf_clean_text($value);
 }
 
+function pdf_duration_label($minutes) {
+    if (function_exists('dtr_format_minutes')) {
+        return dtr_format_minutes($minutes);
+    }
+
+    $minutes = max(0, (int)$minutes);
+    $hours = intdiv($minutes, 60);
+    $remaining = $minutes % 60;
+    $parts = [];
+    if ($hours > 0) {
+        $parts[] = $hours . ' ' . ($hours === 1 ? 'hr' : 'hrs');
+    }
+    if ($remaining > 0 || !$parts) {
+        $parts[] = $remaining . ' ' . ($remaining <= 1 ? 'min' : 'mins');
+    }
+    return implode(' ', $parts);
+}
+
 function dtr_pdf_download($filename, array $student, $monthLabel, array $rows, $totalHours, $statusLabel) {
     $content = "0.55 w\n";
     $content .= pdf_center_text(812, 8, 'OJT Attendance Monitoring System', 'F2');
@@ -110,7 +128,7 @@ function dtr_pdf_download($filename, array $student, $monthLabel, array $rows, $
     $rowH = 11.8;
     $totalH = 16;
     $rowCount = max(1, count($rows));
-    $widths = [30, 54, 54, 54, 54, 42, 58, 178];
+    $widths = [30, 54, 54, 54, 54, 58, 58, 162];
     $tableW = array_sum($widths);
     $headerSplitY = $top - $headerOneH;
     $bodyTop = $top - $headerH;
@@ -140,7 +158,7 @@ function dtr_pdf_download($filename, array $student, $monthLabel, array $rows, $
     $content .= pdf_cell_text($boundaries[0], $top - 20, $widths[0], 6.4, 'Day', 'F2');
     $content .= pdf_cell_text($boundaries[1], $top - 10, $widths[1] + $widths[2], 6.8, 'AM', 'F2');
     $content .= pdf_cell_text($boundaries[3], $top - 10, $widths[3] + $widths[4], 6.8, 'PM', 'F2');
-    $content .= pdf_cell_text($boundaries[5], $top - 20, $widths[5], 6.4, 'Hours', 'F2');
+    $content .= pdf_cell_text($boundaries[5], $top - 20, $widths[5], 6.4, 'Rendered', 'F2');
     $content .= pdf_cell_text($boundaries[6], $top - 20, $widths[6], 6.4, 'Status', 'F2');
     $content .= pdf_cell_text($boundaries[7], $top - 20, $widths[7], 6.4, 'Remarks', 'F2');
 
@@ -160,7 +178,7 @@ function dtr_pdf_download($filename, array $student, $monthLabel, array $rows, $
             $row['am_out'] ?? '',
             $row['pm_in'] ?? '',
             $row['pm_out'] ?? '',
-            !empty($row['hours']) ? number_format((float)$row['hours'], 2) : '',
+            (isset($row['minutes']) && (!empty($row['has_log']) || (int)$row['minutes'] > 0)) ? pdf_duration_label((int)$row['minutes']) : '',
             $row['status'] ?? '',
             pdf_fit_text($row['remarks'] ?? '', 39),
         ];
@@ -171,8 +189,9 @@ function dtr_pdf_download($filename, array $student, $monthLabel, array $rows, $
         }
     }
 
-    $content .= pdf_cell_text($x, $bottom + 5, array_sum(array_slice($widths, 0, 5)), 6.2, 'Monthly Total Hours', 'F2');
-    $content .= pdf_cell_text($boundaries[5], $bottom + 5, $widths[5], 6.2, number_format((float)$totalHours, 2), 'F2');
+    $totalMinutes = function_exists('dtr_minutes_from_hours') ? dtr_minutes_from_hours($totalHours) : (int)round(((float)$totalHours) * 60);
+    $content .= pdf_cell_text($x, $bottom + 5, array_sum(array_slice($widths, 0, 5)), 6.2, 'Monthly Total Rendered Time', 'F2');
+    $content .= pdf_cell_text($boundaries[5], $bottom + 5, $widths[5], 6.2, pdf_duration_label($totalMinutes), 'F2');
 
     $content .= pdf_text(42, 145, 8.5, 'I certify that the entries above are true and correct based on the trainee records submitted through the OJT Digital Logbook System.');
     $content .= pdf_line(62, 82, 250, 82);
@@ -195,7 +214,7 @@ function dtr_summary_pdf_download($filename, $title, array $rows, $totalHours) {
     $top = 740;
     $rowH = 18;
     $widths = [130, 90, 75, 55, 70, 103];
-    $headers = ['Student', 'Course', 'Date', 'Hours', 'Status', 'Remarks'];
+    $headers = ['Student', 'Course', 'Date', 'Rendered', 'Status', 'Remarks'];
     $tableW = array_sum($widths);
     $maxRows = min(count($rows), 30);
     $bottom = $top - (($maxRows + 2) * $rowH);
@@ -224,7 +243,7 @@ function dtr_summary_pdf_download($filename, $title, array $rows, $totalHours) {
             pdf_fit_text($row['name'] ?? '', 24),
             pdf_fit_text($row['course'] ?? '', 16),
             !empty($row['log_date']) ? date('M d, Y', strtotime($row['log_date'])) : '',
-            $row['hours_rendered'] ?? '',
+            pdf_duration_label(function_exists('dtr_log_rendered_minutes') ? dtr_log_rendered_minutes($row) : (int)round(((float)($row['hours_rendered'] ?? 0)) * 60)),
             $row['status'] ?? '',
             pdf_fit_text($row['admin_comment'] ?? '', 20),
         ];
@@ -235,7 +254,8 @@ function dtr_summary_pdf_download($filename, $title, array $rows, $totalHours) {
         }
     }
 
-    $content .= pdf_text(36, $bottom - 24, 10, 'Total hours: ' . number_format((float)$totalHours, 2), 'F2');
+    $totalMinutes = function_exists('dtr_minutes_from_hours') ? dtr_minutes_from_hours($totalHours) : (int)round(((float)$totalHours) * 60);
+    $content .= pdf_text(36, $bottom - 24, 10, 'Total Rendered Time: ' . pdf_duration_label($totalMinutes), 'F2');
     if (count($rows) > $maxRows) {
         $content .= pdf_text(36, $bottom - 42, 8, 'Showing first ' . $maxRows . ' records. Use filters to narrow the report.');
     }

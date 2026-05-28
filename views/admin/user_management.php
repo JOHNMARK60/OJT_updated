@@ -13,6 +13,7 @@ $db = (new Database())->getConnection();
 ensure_courses_table($db);
 $courseOptions = course_options($db, true);
 $courseLabels = course_labels_by_value($db);
+$majorsByCourse = course_majors_grouped_by_value($db, true);
 $search = trim($_GET['search'] ?? '');
 $role = $_GET['role'] ?? 'All';
 $status = $_GET['status'] ?? 'All';
@@ -48,7 +49,7 @@ layout_head('User Management | OJT');
 dashboard_shell_start('admin', 'users', 'User Management', 'Create, update, and soft-delete student or administrator accounts.', $_SESSION['name'] ?? 'Administrator');
 ?>
 
-<form method="GET" class="mb-5 grid gap-3 rounded-2xl bg-white p-4 shadow-sm lg:grid-cols-[180px_180px_150px]">
+<form method="GET" class="mb-5 grid gap-3 rounded-2xl bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-[minmax(160px,180px)_minmax(160px,180px)_minmax(120px,150px)]">
     <input type="hidden" name="search" value="<?= h($search); ?>">
     <select name="role" class="rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-green-500">
         <?php foreach (['All' => 'All Roles', 'student' => 'Students', 'admin' => 'Admins'] as $value => $label): ?>
@@ -60,7 +61,7 @@ dashboard_shell_start('admin', 'users', 'User Management', 'Create, update, and 
             <option value="<?= h($value); ?>" <?= $status === $value ? 'selected' : ''; ?>><?= h($label); ?></option>
         <?php endforeach; ?>
     </select>
-    <button class="rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white"><?= icon_label('filter', 'Filter'); ?></button>
+    <button class="inline-flex min-h-11 w-full items-center justify-center whitespace-nowrap rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white sm:col-span-2 lg:col-span-1"><?= icon_label('filter', 'Filter'); ?></button>
 </form>
 
 <section class="rounded-2xl border border-slate-100 bg-white shadow-sm">
@@ -69,22 +70,22 @@ dashboard_shell_start('admin', 'users', 'User Management', 'Create, update, and 
             <h2 class="flex items-center gap-2 text-base font-bold text-slate-900"><?= ui_icon('users', 'h-5 w-5 text-green-600'); ?>Users</h2>
             <p class="text-sm text-slate-500"><?= count($users); ?> account<?= count($users) === 1 ? '' : 's'; ?> found.</p>
         </div>
-        <div class="flex flex-wrap gap-2">
-            <a href="pending_users.php" class="rounded-xl border border-yellow-200 bg-yellow-50 px-4 py-2 text-sm font-semibold text-yellow-700"><?= icon_label('shield', 'Approvals'); ?></a>
-            <a href="course_management.php" class="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700"><?= icon_label('graduation', 'Courses'); ?></a>
-            <a href="archive_users.php" class="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700"><?= icon_label('history', 'Archive (' . $archived_count . ')'); ?></a>
-            <button type="button" data-modal-target="createUserModal" class="rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white"><?= icon_label('plus', 'Add User'); ?></button>
+        <div class="grid w-full grid-cols-2 gap-2 sm:w-auto sm:auto-cols-max sm:grid-flow-col sm:grid-cols-none">
+            <a href="pending_users.php" class="inline-flex min-h-10 w-full items-center justify-center whitespace-nowrap rounded-xl border border-yellow-200 bg-yellow-50 px-4 py-2 text-sm font-semibold text-yellow-700"><?= icon_label('shield', 'Approvals'); ?></a>
+            <a href="course_management.php" class="inline-flex min-h-10 w-full items-center justify-center whitespace-nowrap rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700"><?= icon_label('graduation', 'Courses'); ?></a>
+            <a href="archive_users.php" class="inline-flex min-h-10 w-full items-center justify-center whitespace-nowrap rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700"><?= icon_label('history', 'Archive (' . $archived_count . ')'); ?></a>
+            <button type="button" data-modal-target="createUserModal" class="inline-flex min-h-10 w-full items-center justify-center whitespace-nowrap rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white"><?= icon_label('plus', 'Add User'); ?></button>
         </div>
     </div>
     <div class="overflow-x-auto">
-        <table class="min-w-[760px] text-left text-sm">
+        <table class="min-w-[820px] text-left text-sm">
             <thead class="bg-slate-50 text-xs uppercase text-slate-500">
                 <tr>
                     <th class="px-6 py-4">Name</th>
                     <th class="px-6 py-4">Role</th>
                     <th class="px-6 py-4">Status</th>
                     <th class="px-6 py-4">Course / ID</th>
-                    <th class="px-6 py-4">Actions</th>
+                    <th class="w-[170px] px-6 py-4 text-center">Actions</th>
                 </tr>
             </thead>
             <tbody class="divide-y divide-slate-100">
@@ -104,13 +105,13 @@ dashboard_shell_start('admin', 'users', 'User Management', 'Create, update, and 
                             <div class="text-slate-700"><?= h($courseLabels[$row['course']] ?? ($row['course'] ?: 'Not set')); ?></div>
                             <div class="text-xs text-slate-500"><?= h($row['student_id'] ?: 'No student ID'); ?></div>
                         </td>
-                        <td class="px-6 py-4">
-                            <div class="flex flex-wrap gap-2">
-                                <button type="button" data-modal-target="editUserModal-<?= (int)$row['id']; ?>" class="rounded-lg bg-green-50 px-3 py-2 text-xs font-semibold text-green-700 ring-1 ring-green-100"><?= icon_label('edit', 'Edit', 'h-3.5 w-3.5'); ?></button>
+                        <td class="w-[170px] px-6 py-4 align-top">
+                            <div class="grid min-w-[8.5rem] grid-cols-2 gap-2">
+                                <button type="button" data-modal-target="editUserModal-<?= (int)$row['id']; ?>" class="inline-flex min-h-9 w-full items-center justify-center whitespace-nowrap rounded-lg bg-green-50 px-3 py-2 text-xs font-semibold text-green-700 ring-1 ring-green-100"><?= icon_label('edit', 'Edit', 'h-3.5 w-3.5'); ?></button>
                                 <?php if ($isCurrentUser): ?>
-                                    <button type="button" disabled class="rounded-lg bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-400"><?= icon_label('trash', 'Delete', 'h-3.5 w-3.5'); ?></button>
+                                    <button type="button" disabled class="inline-flex min-h-9 w-full items-center justify-center whitespace-nowrap rounded-lg bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-400"><?= icon_label('trash', 'Delete', 'h-3.5 w-3.5'); ?></button>
                                 <?php else: ?>
-                                    <button type="button" data-modal-target="deleteUserModal-<?= (int)$row['id']; ?>" class="rounded-lg bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 ring-1 ring-red-100"><?= icon_label('trash', 'Delete', 'h-3.5 w-3.5'); ?></button>
+                                    <button type="button" data-modal-target="deleteUserModal-<?= (int)$row['id']; ?>" class="inline-flex min-h-9 w-full items-center justify-center whitespace-nowrap rounded-lg bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 ring-1 ring-red-100"><?= icon_label('trash', 'Delete', 'h-3.5 w-3.5'); ?></button>
                                 <?php endif; ?>
                             </div>
                         </td>
@@ -189,8 +190,8 @@ dashboard_shell_start('admin', 'users', 'User Management', 'Create, update, and 
                 <input type="password" name="confirm_password" required class="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-green-500" placeholder="Re-enter password">
             </label>
             <div class="flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:justify-end md:col-span-2">
-                <button type="button" data-modal-close class="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700"><?= icon_label('x', 'Cancel'); ?></button>
-                <button type="submit" class="rounded-xl bg-green-600 px-4 py-3 text-sm font-semibold text-white"><?= icon_label('save', 'Create Account'); ?></button>
+                <button type="button" data-modal-close class="inline-flex min-h-11 w-full items-center justify-center whitespace-nowrap rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 sm:w-auto"><?= icon_label('x', 'Cancel'); ?></button>
+                <button type="submit" class="inline-flex min-h-11 w-full items-center justify-center whitespace-nowrap rounded-xl bg-green-600 px-4 py-3 text-sm font-semibold text-white sm:w-auto"><?= icon_label('save', 'Create Account'); ?></button>
             </div>
         </form>
     </div>
@@ -232,8 +233,8 @@ dashboard_shell_start('admin', 'users', 'User Management', 'Create, update, and 
                 </select>
             </label>
             <div class="flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:justify-end md:col-span-2">
-                <button type="button" data-modal-close class="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700"><?= icon_label('x', 'Cancel'); ?></button>
-                <button type="submit" class="rounded-xl bg-green-600 px-4 py-3 text-sm font-semibold text-white"><?= icon_label('save', 'Save Changes'); ?></button>
+                <button type="button" data-modal-close class="inline-flex min-h-11 w-full items-center justify-center whitespace-nowrap rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 sm:w-auto"><?= icon_label('x', 'Cancel'); ?></button>
+                <button type="submit" class="inline-flex min-h-11 w-full items-center justify-center whitespace-nowrap rounded-xl bg-green-600 px-4 py-3 text-sm font-semibold text-white sm:w-auto"><?= icon_label('save', 'Save Changes'); ?></button>
             </div>
         </form>
     </div>
@@ -254,8 +255,8 @@ dashboard_shell_start('admin', 'users', 'User Management', 'Create, update, and 
                 <textarea name="archive_reason" rows="3" class="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-red-500" placeholder="Optional reason for deleting"></textarea>
             </label>
             <div class="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-                <button type="button" data-modal-close class="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700"><?= icon_label('x', 'Cancel'); ?></button>
-                <button type="submit" class="rounded-xl bg-red-600 px-4 py-3 text-sm font-semibold text-white"><?= icon_label('trash', 'Delete User'); ?></button>
+                <button type="button" data-modal-close class="inline-flex min-h-11 w-full items-center justify-center whitespace-nowrap rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 sm:w-auto"><?= icon_label('x', 'Cancel'); ?></button>
+                <button type="submit" class="inline-flex min-h-11 w-full items-center justify-center whitespace-nowrap rounded-xl bg-red-600 px-4 py-3 text-sm font-semibold text-white sm:w-auto"><?= icon_label('trash', 'Delete User'); ?></button>
             </div>
         </form>
     </div>
@@ -312,13 +313,7 @@ document.getElementById('createDob')?.addEventListener('change', (event) => {
     document.getElementById('createAge').value = age;
 });
 
-const createMajors = {
-    IT: ['MAJOR IN NETWORKING', 'MAJOR IN PROGRAMMING'],
-    ENGINEERING: ['CIVIL ENGINEERING', 'COMPUTER ENGINEERING', 'MECHANICAL ENGINEERING', 'ELECTRICAL ENGINEERING'],
-    BIT: ['HVACR', 'ELECTRONICS', 'DRAFTING', 'FOODTECH', 'FOOD PREP'],
-    FHTM: ['HOTEL MANAGEMENT', 'TOURISM'],
-    EDUC: ['BETLED', 'BEED']
-};
+const createMajors = <?= json_encode($majorsByCourse, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT); ?>;
 
 const createRoleSelect = document.getElementById('createRoleSelect');
 const createCourseSelect = document.getElementById('createCourseSelect');

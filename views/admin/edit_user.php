@@ -40,7 +40,7 @@ dashboard_shell_start('admin', 'users', 'Edit User', 'Update account details and
         <h2 class="mt-4 text-lg font-bold text-slate-900"><?= h($user['name']); ?></h2>
         <p class="text-sm text-slate-500"><?= h($user['email']); ?></p>
         <div class="mt-4 flex justify-center"><?= status_badge($user['status'] ?? 'active'); ?></div>
-        <a href="user_management.php" class="mt-6 inline-flex rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700"><?= icon_label('users', 'Back to Users'); ?></a>
+        <a href="user_management.php" class="mt-6 inline-flex min-h-11 w-full items-center justify-center whitespace-nowrap rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 sm:w-auto"><?= icon_label('users', 'Back to Users'); ?></a>
     </aside>
 
     <div class="space-y-6">
@@ -76,7 +76,7 @@ dashboard_shell_start('admin', 'users', 'Edit User', 'Update account details and
                 </label>
             </div>
             <div class="mt-6 flex justify-end">
-                <button class="w-full rounded-xl bg-green-600 px-4 py-3 text-sm font-semibold text-white sm:w-auto"><?= icon_label('save', 'Save Changes'); ?></button>
+                <button class="inline-flex min-h-11 w-full items-center justify-center whitespace-nowrap rounded-xl bg-green-600 px-4 py-3 text-sm font-semibold text-white sm:w-auto"><?= icon_label('save', 'Save Changes'); ?></button>
             </div>
         </form>
 
@@ -91,7 +91,7 @@ dashboard_shell_start('admin', 'users', 'Edit User', 'Update account details and
                 <input type="password" name="password" required class="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-green-500" placeholder="At least 8 characters">
             </label>
             <div class="mt-6 flex justify-end">
-                <button class="w-full rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white sm:w-auto"><?= icon_label('key', 'Update Password'); ?></button>
+                <button class="inline-flex min-h-11 w-full items-center justify-center whitespace-nowrap rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white sm:w-auto"><?= icon_label('key', 'Update Password'); ?></button>
             </div>
         </form>
     </div>

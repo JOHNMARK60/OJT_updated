@@ -40,6 +40,313 @@ if (!function_exists('dtr_format_time')) {
     }
 }
 
+if (!function_exists('dtr_format_minutes')) {
+    function dtr_format_minutes($minutes) {
+        $minutes = max(0, (int)round((float)$minutes));
+        $hours = intdiv($minutes, 60);
+        $remainingMinutes = $minutes % 60;
+        $parts = [];
+
+        if ($hours > 0) {
+            $parts[] = $hours . ' ' . ($hours === 1 ? 'hr' : 'hrs');
+        }
+
+        if ($remainingMinutes > 0 || !$parts) {
+            $parts[] = $remainingMinutes . ' ' . ($remainingMinutes <= 1 ? 'min' : 'mins');
+        }
+
+        return implode(' ', $parts);
+    }
+}
+
+if (!function_exists('dtr_minutes_from_hours')) {
+    function dtr_minutes_from_hours($hours) {
+        return max(0, (int)round(((float)$hours) * 60));
+    }
+}
+
+if (!function_exists('dtr_minutes_from_seconds')) {
+    function dtr_minutes_from_seconds($seconds) {
+        return max(0, (int)floor(((int)$seconds) / 60));
+    }
+}
+
+if (!function_exists('dtr_time_diff_minutes')) {
+    function dtr_time_diff_minutes($date, $startTime, $endTime) {
+        if (!$date || !$startTime || !$endTime) {
+            return 0;
+        }
+
+        $start = strtotime((string)$date . ' ' . (string)$startTime);
+        $end = strtotime((string)$date . ' ' . (string)$endTime);
+        if (!$start || !$end || $end <= $start) {
+            return 0;
+        }
+
+        return (int)floor(($end - $start) / 60);
+    }
+}
+
+if (!function_exists('dtr_log_rendered_minutes')) {
+    function dtr_log_rendered_minutes($log) {
+        if (!$log || !is_array($log)) {
+            return 0;
+        }
+
+        if (array_key_exists('rendered_minutes', $log) && $log['rendered_minutes'] !== null && $log['rendered_minutes'] !== '') {
+            $storedMinutes = max(0, (int)$log['rendered_minutes']);
+            if ($storedMinutes > 0) {
+                return $storedMinutes;
+            }
+        }
+
+        if (!empty($log['time_in']) && !empty($log['time_out'])) {
+            return dtr_time_diff_minutes($log['log_date'] ?? date('Y-m-d'), $log['time_in'], $log['time_out']);
+        }
+
+        $segmentMinutes = 0;
+        foreach ([['am_in', 'am_out'], ['pm_in', 'pm_out']] as $segment) {
+            if (!empty($log[$segment[0]]) && !empty($log[$segment[1]])) {
+                $segmentMinutes += dtr_time_diff_minutes($log['log_date'] ?? date('Y-m-d'), $log[$segment[0]], $log[$segment[1]]);
+            }
+        }
+
+        if ($segmentMinutes > 0) {
+            return $segmentMinutes;
+        }
+
+        return dtr_minutes_from_hours($log['hours_rendered'] ?? 0);
+    }
+}
+
+if (!function_exists('dtr_log_has_daily_activity')) {
+    function dtr_log_has_daily_activity($log) {
+        if (!$log || !is_array($log)) {
+            return false;
+        }
+
+        return trim((string)($log['task_done'] ?? '')) !== '' || trim((string)($log['activity'] ?? '')) !== '';
+    }
+}
+
+if (!function_exists('dtr_log_has_attendance')) {
+    function dtr_log_has_attendance($log) {
+        if (!$log || !is_array($log)) {
+            return false;
+        }
+
+        foreach (['time_in', 'time_out', 'am_in', 'am_out', 'pm_in', 'pm_out'] as $field) {
+            if (!empty($log[$field])) {
+                return true;
+            }
+        }
+
+        return dtr_log_rendered_minutes($log) > 0;
+    }
+}
+
+if (!function_exists('dtr_period_column')) {
+    function dtr_period_column($time, $direction) {
+        $period = dtr_time_period($time);
+        if ($period === 'AM') {
+            return $direction === 'out' ? 'am_out' : 'am_in';
+        }
+
+        if ($period === 'PM') {
+            return $direction === 'out' ? 'pm_out' : 'pm_in';
+        }
+
+        return null;
+    }
+}
+
+if (!function_exists('dtr_today_attendance')) {
+    function dtr_today_attendance(PDO $db, $userId) {
+        $today = db_current_date($db);
+        $stmt = $db->prepare("SELECT *
+            FROM daily_logs
+            WHERE user_id = :uid AND log_date = :today
+            LIMIT 1");
+        $stmt->execute([
+            ':uid' => (int)$userId,
+            ':today' => $today,
+        ]);
+
+        return $stmt->fetch(PDO::FETCH_ASSOC) ?: [
+            'log_date' => $today,
+            'time_in' => null,
+            'time_out' => null,
+            'rendered_minutes' => 0,
+            'hours_rendered' => 0,
+            'status' => '',
+        ];
+    }
+}
+
+if (!function_exists('dtr_current_server_clock')) {
+    function dtr_current_server_clock(PDO $db) {
+        try {
+            $stmt = $db->query("SELECT CURDATE() AS current_date, CURTIME() AS current_time, NOW() AS current_datetime");
+            $clock = $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
+            if (!empty($clock['current_date']) && !empty($clock['current_time']) && !empty($clock['current_datetime'])) {
+                return $clock;
+            }
+        } catch (Throwable $e) {
+            // Fall through to PHP server clock using the configured timezone.
+        }
+
+        return [
+            'current_date' => date('Y-m-d'),
+            'current_time' => date('H:i:s'),
+            'current_datetime' => date('Y-m-d H:i:s'),
+        ];
+    }
+}
+
+if (!function_exists('dtr_attendance_time_in')) {
+    function dtr_attendance_time_in(PDO $db, $userId) {
+        $userId = (int)$userId;
+        if ($userId <= 0) {
+            return ['ok' => false, 'message' => 'Invalid user session.'];
+        }
+
+        $clock = dtr_current_server_clock($db);
+        $periodColumn = dtr_period_column($clock['current_time'], 'in');
+
+        try {
+            $db->beginTransaction();
+            $stmt = $db->prepare("SELECT *
+                FROM daily_logs
+                WHERE user_id = :uid AND log_date = :today
+                LIMIT 1
+                FOR UPDATE");
+            $stmt->execute([
+                ':uid' => $userId,
+                ':today' => $clock['current_date'],
+            ]);
+            $log = $stmt->fetch(PDO::FETCH_ASSOC);
+
+            if ($log && !empty($log['time_in'])) {
+                $db->commit();
+                return ['ok' => false, 'message' => 'You already timed in today.'];
+            }
+
+            $amIn = $periodColumn === 'am_in' ? $clock['current_time'] : null;
+            $pmIn = $periodColumn === 'pm_in' ? $clock['current_time'] : null;
+
+            if ($log) {
+                $update = $db->prepare("UPDATE daily_logs
+                    SET time_in = :time_in,
+                        am_in = COALESCE(:am_in, am_in),
+                        pm_in = COALESCE(:pm_in, pm_in),
+                        status = 'Approved',
+                        reviewed_at = COALESCE(reviewed_at, :reviewed_at)
+                    WHERE id = :id AND user_id = :uid");
+                $update->execute([
+                    ':time_in' => $clock['current_time'],
+                    ':am_in' => $amIn,
+                    ':pm_in' => $pmIn,
+                    ':reviewed_at' => $clock['current_datetime'],
+                    ':id' => (int)$log['id'],
+                    ':uid' => $userId,
+                ]);
+            } else {
+                $insert = $db->prepare("INSERT INTO daily_logs
+                        (user_id, log_date, time_in, rendered_minutes, hours_rendered, am_in, pm_in, status, reviewed_at)
+                    VALUES
+                        (:uid, :today, :time_in, 0, 0, :am_in, :pm_in, 'Approved', :reviewed_at)");
+                $insert->execute([
+                    ':uid' => $userId,
+                    ':today' => $clock['current_date'],
+                    ':time_in' => $clock['current_time'],
+                    ':am_in' => $amIn,
+                    ':pm_in' => $pmIn,
+                    ':reviewed_at' => $clock['current_datetime'],
+                ]);
+            }
+
+            $db->commit();
+            return ['ok' => true, 'message' => 'Attendance Log In saved at ' . dtr_format_time($clock['current_time']) . '.'];
+        } catch (Throwable $e) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+
+            return ['ok' => false, 'message' => 'Unable to save Attendance Log In. Please try again.'];
+        }
+    }
+}
+
+if (!function_exists('dtr_attendance_time_out')) {
+    function dtr_attendance_time_out(PDO $db, $userId) {
+        $userId = (int)$userId;
+        if ($userId <= 0) {
+            return ['ok' => false, 'message' => 'Invalid user session.'];
+        }
+
+        $clock = dtr_current_server_clock($db);
+        $periodColumn = dtr_period_column($clock['current_time'], 'out');
+
+        try {
+            $db->beginTransaction();
+            $stmt = $db->prepare("SELECT *
+                FROM daily_logs
+                WHERE user_id = :uid AND log_date = :today
+                LIMIT 1
+                FOR UPDATE");
+            $stmt->execute([
+                ':uid' => $userId,
+                ':today' => $clock['current_date'],
+            ]);
+            $log = $stmt->fetch(PDO::FETCH_ASSOC);
+
+            if (!$log || empty($log['time_in'])) {
+                $db->commit();
+                return ['ok' => false, 'message' => 'You need to use Attendance Log In before Attendance Log Out.'];
+            }
+
+            if (!empty($log['time_out'])) {
+                $db->commit();
+                return ['ok' => false, 'message' => 'You already timed out today.'];
+            }
+
+            $minutes = dtr_time_diff_minutes($clock['current_date'], $log['time_in'], $clock['current_time']);
+            $hours = number_format($minutes / 60, 2, '.', '');
+            $amOut = $periodColumn === 'am_out' ? $clock['current_time'] : null;
+            $pmOut = $periodColumn === 'pm_out' ? $clock['current_time'] : null;
+
+            $update = $db->prepare("UPDATE daily_logs
+                SET time_out = :time_out,
+                    rendered_minutes = :minutes,
+                    hours_rendered = :hours,
+                    am_out = COALESCE(:am_out, am_out),
+                    pm_out = COALESCE(:pm_out, pm_out),
+                    status = 'Approved',
+                    reviewed_at = COALESCE(reviewed_at, :reviewed_at)
+                WHERE id = :id AND user_id = :uid");
+            $update->execute([
+                ':time_out' => $clock['current_time'],
+                ':minutes' => $minutes,
+                ':hours' => $hours,
+                ':am_out' => $amOut,
+                ':pm_out' => $pmOut,
+                ':reviewed_at' => $clock['current_datetime'],
+                ':id' => (int)$log['id'],
+                ':uid' => $userId,
+            ]);
+
+            $db->commit();
+            return ['ok' => true, 'message' => 'Attendance Log Out saved at ' . dtr_format_time($clock['current_time']) . '. Total Rendered Time: ' . dtr_format_minutes($minutes) . '.'];
+        } catch (Throwable $e) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+
+            return ['ok' => false, 'message' => 'Unable to save Attendance Log Out. Please try again.'];
+        }
+    }
+}
+
 if (!function_exists('dtr_time_period')) {
     function dtr_time_period($value) {
         if ($value === null || $value === '') {
@@ -183,40 +490,40 @@ if (!function_exists('dtr_attendance_fields')) {
 }
 
 if (!function_exists('dtr_daily_target_status')) {
-    function dtr_daily_target_status($hours, $targetHours, $hasLog) {
-        $hours = (float)$hours;
-        $targetHours = (float)$targetHours;
-        $hoursText = number_format($hours, 2);
-        $targetText = number_format($targetHours, 2);
+    function dtr_daily_target_status($minutes, $targetMinutes, $hasLog) {
+        $minutes = max(0, (int)$minutes);
+        $targetMinutes = max(0, (int)$targetMinutes);
+        $renderedText = dtr_format_minutes($minutes);
+        $targetText = dtr_format_minutes($targetMinutes);
 
         if (!$hasLog) {
             return [
-                'hours_target' => '0.00 / ' . $targetText,
+                'hours_target' => '0 min / ' . $targetText,
                 'label' => 'No log',
                 'class' => 'text-slate-500',
             ];
         }
 
-        $difference = round($hours - $targetHours, 2);
+        $difference = $minutes - $targetMinutes;
         if ($difference > 0) {
             return [
-                'hours_target' => $hoursText . ' / ' . $targetText,
-                'label' => number_format($difference, 2) . 'h overtime',
+                'hours_target' => $renderedText . ' / ' . $targetText,
+                'label' => dtr_format_minutes($difference) . ' overtime',
                 'class' => 'text-green-700',
             ];
         }
 
-        if ($difference === 0.0) {
+        if ($difference === 0) {
             return [
-                'hours_target' => $hoursText . ' / ' . $targetText,
+                'hours_target' => $renderedText . ' / ' . $targetText,
                 'label' => 'Target met',
                 'class' => 'text-green-700',
             ];
         }
 
         return [
-            'hours_target' => $hoursText . ' / ' . $targetText,
-            'label' => number_format(abs($difference), 2) . 'h remaining',
+            'hours_target' => $renderedText . ' / ' . $targetText,
+            'label' => dtr_format_minutes(abs($difference)) . ' remaining',
             'class' => 'text-amber-700',
         ];
     }
@@ -251,27 +558,27 @@ if (!function_exists('build_dtr_month_rows')) {
         }
 
         $rows = [];
-        $total = 0.0;
-        $dailyTargetHours = 8.0;
+        $totalMinutes = 0;
+        $dailyTargetMinutes = 8 * 60;
         $loggedDays = 0;
         $targetMetDays = 0;
-        $targetRemainingTotal = 0.0;
+        $targetRemainingTotalMinutes = 0;
 
         for ($day = 1; $day <= $bounds['days_in_month']; $day++) {
             $date = date('Y-m-d', strtotime($bounds['start'] . ' +' . ($day - 1) . ' days'));
             $log = $logs[$date] ?? null;
-            $hours = $log ? (float)($log['hours_rendered'] ?? 0) : 0.0;
-            $sessionFields = $userId > 0 ? dtr_activity_session_attendance_fields($db, $userId, $date) : dtr_blank_attendance_fields();
-            $attendance = dtr_attendance_fields($log, $sessionFields);
-            $targetStatus = dtr_daily_target_status($hours, $dailyTargetHours, (bool)$log);
+            $minutes = $log ? dtr_log_rendered_minutes($log) : 0;
+            $attendance = dtr_attendance_fields($log);
+            $hasLog = (bool)$log && (dtr_log_has_daily_activity($log) || dtr_log_has_attendance($log));
+            $targetStatus = dtr_daily_target_status($minutes, $dailyTargetMinutes, $hasLog);
 
-            $total += $hours;
-            if ($log) {
+            $totalMinutes += $minutes;
+            if ($hasLog) {
                 $loggedDays++;
-                if ($hours >= $dailyTargetHours) {
+                if ($minutes >= $dailyTargetMinutes) {
                     $targetMetDays++;
                 } else {
-                    $targetRemainingTotal += $dailyTargetHours - $hours;
+                    $targetRemainingTotalMinutes += $dailyTargetMinutes - $minutes;
                 }
             }
 
@@ -283,10 +590,12 @@ if (!function_exists('build_dtr_month_rows')) {
                 'am_out' => $attendance['am_out'],
                 'pm_in' => $attendance['pm_in'],
                 'pm_out' => $attendance['pm_out'],
-                'hours' => $hours,
+                'hours' => $minutes / 60,
+                'minutes' => $minutes,
+                'rendered_label' => dtr_format_minutes($minutes),
                 'status' => $log['status'] ?? '',
                 'remarks' => $log['admin_comment'] ?? '',
-                'has_log' => (bool)$log,
+                'has_log' => $hasLog,
                 'log' => $log,
                 'hours_target' => $targetStatus['hours_target'],
                 'target_label' => $targetStatus['label'],
@@ -301,11 +610,14 @@ if (!function_exists('build_dtr_month_rows')) {
             'days_in_month' => $bounds['days_in_month'],
             'label' => $bounds['label'],
             'rows' => $rows,
-            'total' => $total,
-            'daily_target_hours' => $dailyTargetHours,
+            'total' => $totalMinutes / 60,
+            'total_minutes' => $totalMinutes,
+            'daily_target_hours' => $dailyTargetMinutes / 60,
+            'daily_target_minutes' => $dailyTargetMinutes,
             'logged_days' => $loggedDays,
             'target_met_days' => $targetMetDays,
-            'target_remaining_total' => $targetRemainingTotal,
+            'target_remaining_total' => $targetRemainingTotalMinutes / 60,
+            'target_remaining_minutes' => $targetRemainingTotalMinutes,
         ];
     }
 }
