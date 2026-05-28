@@ -40,8 +40,8 @@ dashboard_shell_start('student', 'my_logs', 'My Daily Logs', 'View and edit your
                 <tr>
                     <th class="px-5 py-4">Date of Activity</th>
                     <th class="px-5 py-4">Task Done / Activity</th>
-                    <th class="px-5 py-4">Time In</th>
-                    <th class="px-5 py-4">Time Out</th>
+                    <th class="px-5 py-4">Morning</th>
+                    <th class="px-5 py-4">Afternoon</th>
                     <th class="px-5 py-4">Total Rendered Time</th>
                     <th class="px-5 py-4">Status</th>
                     <th class="px-5 py-4">Action</th>
@@ -52,11 +52,12 @@ dashboard_shell_start('student', 'my_logs', 'My Daily Logs', 'View and edit your
                     <tr><td colspan="7" class="px-5 py-10 text-center text-slate-500">No daily logs found.</td></tr>
                 <?php endif; ?>
                 <?php foreach ($logs as $log): ?>
+                    <?php $attendance = dtr_attendance_fields($log); ?>
                     <tr>
                         <td class="px-5 py-4 font-semibold text-slate-800"><?= h(date('M d, Y', strtotime($log['log_date']))); ?></td>
                         <td class="max-w-md px-5 py-4 text-slate-600"><?= h(($log['task_done'] ?: $log['activity']) ?: 'No daily activity yet'); ?></td>
-                        <td class="px-5 py-4"><?= h(dtr_format_time($log['time_in'] ?? '') ?: '--'); ?></td>
-                        <td class="px-5 py-4"><?= h(dtr_format_time($log['time_out'] ?? '') ?: '--'); ?></td>
+                        <td class="px-5 py-4"><?= h(($attendance['am_in'] ?: '--') . ' - ' . ($attendance['am_out'] ?: '--')); ?></td>
+                        <td class="px-5 py-4"><?= h(($attendance['pm_in'] ?: '--') . ' - ' . ($attendance['pm_out'] ?: '--')); ?></td>
                         <td class="px-5 py-4 font-semibold"><?= h(dtr_format_minutes(dtr_log_rendered_minutes($log))); ?></td>
                         <td class="px-5 py-4"><?= status_badge($log['status']); ?></td>
                         <td class="px-5 py-4">
@@ -70,6 +71,7 @@ dashboard_shell_start('student', 'my_logs', 'My Daily Logs', 'View and edit your
 </section>
 
 <?php foreach ($logs as $log): ?>
+<?php $attendance = dtr_attendance_fields($log); ?>
 <div id="editDailyLogModal-<?= (int)$log['id']; ?>" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 p-4">
     <div class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-2xl">
         <div class="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-5 sm:px-6">
@@ -88,9 +90,11 @@ dashboard_shell_start('student', 'my_logs', 'My Daily Logs', 'View and edit your
             <label class="text-sm font-semibold text-slate-700">Task Done / Activity
                 <textarea name="task_done" rows="6" required class="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-green-500"><?= h($log['task_done'] ?: $log['activity']); ?></textarea>
             </label>
-            <div class="grid gap-3 rounded-xl bg-slate-50 p-4 text-sm sm:grid-cols-3">
-                <div><span class="block text-xs font-semibold uppercase text-slate-500">Time In</span><span class="mt-1 block font-bold text-slate-900"><?= h(dtr_format_time($log['time_in'] ?? '') ?: '--'); ?></span></div>
-                <div><span class="block text-xs font-semibold uppercase text-slate-500">Time Out</span><span class="mt-1 block font-bold text-slate-900"><?= h(dtr_format_time($log['time_out'] ?? '') ?: '--'); ?></span></div>
+            <div class="grid gap-3 rounded-xl bg-slate-50 p-4 text-sm sm:grid-cols-2">
+                <div><span class="block text-xs font-semibold uppercase text-slate-500">Morning In</span><span class="mt-1 block font-bold text-slate-900"><?= h($attendance['am_in'] ?: '--'); ?></span></div>
+                <div><span class="block text-xs font-semibold uppercase text-slate-500">Morning Out</span><span class="mt-1 block font-bold text-slate-900"><?= h($attendance['am_out'] ?: '--'); ?></span></div>
+                <div><span class="block text-xs font-semibold uppercase text-slate-500">Afternoon In</span><span class="mt-1 block font-bold text-slate-900"><?= h($attendance['pm_in'] ?: '--'); ?></span></div>
+                <div><span class="block text-xs font-semibold uppercase text-slate-500">Afternoon Out</span><span class="mt-1 block font-bold text-slate-900"><?= h($attendance['pm_out'] ?: '--'); ?></span></div>
                 <div><span class="block text-xs font-semibold uppercase text-slate-500">Total Rendered Time</span><span class="mt-1 block font-bold text-slate-900"><?= h(dtr_format_minutes(dtr_log_rendered_minutes($log))); ?></span></div>
             </div>
             <div class="flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:justify-end">

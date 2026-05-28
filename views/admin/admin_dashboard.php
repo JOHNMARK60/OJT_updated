@@ -22,13 +22,7 @@ $latest_logs = $db->query("SELECT dl.*, u.name, u.student_id FROM daily_logs dl 
 $recent_logs = $db->query("SELECT dl.*, u.name FROM daily_logs dl JOIN users u ON u.id = dl.user_id ORDER BY dl.created_at DESC LIMIT 6")->fetchAll(PDO::FETCH_ASSOC);
 $audit = $db->query("SELECT a.*, u.name FROM audit_logs a LEFT JOIN users u ON u.id = a.user_id ORDER BY a.created_at DESC LIMIT 5")->fetchAll(PDO::FETCH_ASSOC);
 
-$weekly = $db->query("SELECT DAYNAME(log_date) day_name, COALESCE(SUM(COALESCE(rendered_minutes, ROUND(hours_rendered * 60))),0) total
-    FROM daily_logs
-    WHERE YEARWEEK(log_date, 1) = YEARWEEK(CURDATE(), 1) AND status = 'Approved'
-    GROUP BY DAYNAME(log_date), WEEKDAY(log_date)
-    ORDER BY WEEKDAY(log_date)")->fetchAll(PDO::FETCH_KEY_PAIR);
-$week_labels = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
-$week_data = array_map(fn($day) => (int)($weekly[$day] ?? 0), $week_labels);
+$week_data = dtr_weekly_approved_rendered_hours($db, null, false);
 
 $trend_data = [(int)$pending_logs, (int)$approved_logs, (int)$rejected_logs];
 
@@ -169,16 +163,26 @@ dashboard_shell_start('admin', 'dashboard', 'Admin Dashboard', 'Monitor students
 <script>
 const weeklyHoursData = <?= json_encode($week_data); ?>;
 const compactChart = window.matchMedia('(max-width: 640px)').matches;
-const weeklySuggestedMax = Math.max(60, Math.ceil(Math.max(...weeklyHoursData) / 60) * 60);
+const weeklySuggestedMax = Math.max(8, Math.ceil(Math.max(...weeklyHoursData) / 2) * 2);
 
-function formatMinutes(totalMinutes) {
-    totalMinutes = Math.max(0, Math.round(Number(totalMinutes) || 0));
+function formatHours(totalHours) {
+    const value = Math.max(0, Number(totalHours) || 0);
+    const totalMinutes = Math.round(value * 60);
+    if (totalMinutes === 0) return '0 hr';
+    if (totalMinutes > 0 && totalMinutes < 60) {
+        return totalMinutes + ' ' + (totalMinutes === 1 ? 'min' : 'mins');
+    }
     const hours = Math.floor(totalMinutes / 60);
     const minutes = totalMinutes % 60;
     const parts = [];
     if (hours > 0) parts.push(hours + ' ' + (hours === 1 ? 'hr' : 'hrs'));
     if (minutes > 0 || parts.length === 0) parts.push(minutes + ' ' + (minutes <= 1 ? 'min' : 'mins'));
     return parts.join(' ');
+}
+
+function formatHourTick(value) {
+    const hours = Number(value) || 0;
+    return hours === 0 ? '0 hr' : hours + ' hrs';
 }
 
 new Chart(document.getElementById('weeklyHoursChart'), {
@@ -193,7 +197,7 @@ new Chart(document.getElementById('weeklyHoursChart'), {
         layout: { padding: { top: 4, right: compactChart ? 4 : 12, bottom: 0, left: 0 } },
         plugins: {
             legend: { display: false },
-            tooltip: { callbacks: { label: (context) => formatMinutes(context.parsed.y) } }
+            tooltip: { callbacks: { label: (context) => formatHours(context.parsed.y) } }
         },
         scales: {
             y: {
@@ -202,10 +206,10 @@ new Chart(document.getElementById('weeklyHoursChart'), {
                 border: { display: false },
                 grid: { color: '#e2e8f0' },
                 ticks: {
-                    maxTicksLimit: compactChart ? 4 : 6,
+                    stepSize: 2,
                     padding: compactChart ? 2 : 8,
                     font: { size: compactChart ? 9 : 11 },
-                    callback: (v) => formatMinutes(v)
+                    callback: (v) => formatHourTick(v)
                 }
             },
             x: {

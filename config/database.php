@@ -98,6 +98,10 @@ class Database {
             rendered_minutes INT DEFAULT 0,
             time_in TIME NULL,
             time_out TIME NULL,
+            morning_time_in TIME NULL,
+            morning_time_out TIME NULL,
+            afternoon_time_in TIME NULL,
+            afternoon_time_out TIME NULL,
             am_in TIME NULL,
             am_out TIME NULL,
             pm_in TIME NULL,
@@ -232,6 +236,10 @@ class Database {
         $this->addColumnIfMissing('daily_logs', 'rendered_minutes', "INT DEFAULT 0");
         $this->addColumnIfMissing('daily_logs', 'time_in', "TIME NULL");
         $this->addColumnIfMissing('daily_logs', 'time_out', "TIME NULL");
+        $this->addColumnIfMissing('daily_logs', 'morning_time_in', "TIME NULL");
+        $this->addColumnIfMissing('daily_logs', 'morning_time_out', "TIME NULL");
+        $this->addColumnIfMissing('daily_logs', 'afternoon_time_in', "TIME NULL");
+        $this->addColumnIfMissing('daily_logs', 'afternoon_time_out', "TIME NULL");
         $this->addColumnIfMissing('daily_logs', 'am_in', "TIME NULL");
         $this->addColumnIfMissing('daily_logs', 'am_out', "TIME NULL");
         $this->addColumnIfMissing('daily_logs', 'pm_in', "TIME NULL");
@@ -272,6 +280,7 @@ class Database {
         $this->addDailyLogsUniqueUserDateIfMissing();
         $this->addCourseMajorUniqueIfMissing();
         $this->backfillRenderedMinutes();
+        $this->backfillFourPartAttendance();
         $this->approvePendingDailyLogs();
         $this->seedDefaultCourses();
         $this->seedDefaultMajors();
@@ -432,6 +441,65 @@ class Database {
             SET rendered_minutes = ROUND(COALESCE(hours_rendered, 0) * 60)
             WHERE COALESCE(rendered_minutes, 0) = 0
                 AND COALESCE(hours_rendered, 0) > 0");
+    }
+
+    private function backfillFourPartAttendance() {
+        $this->conn->exec("UPDATE daily_logs
+            SET morning_time_in = COALESCE(morning_time_in, am_in),
+                morning_time_out = COALESCE(morning_time_out, am_out),
+                afternoon_time_in = COALESCE(afternoon_time_in, pm_in),
+                afternoon_time_out = COALESCE(afternoon_time_out, pm_out)");
+
+        $this->conn->exec("UPDATE daily_logs
+            SET morning_time_in = COALESCE(morning_time_in, time_in),
+                morning_time_out = COALESCE(morning_time_out, time_out),
+                am_in = COALESCE(am_in, time_in),
+                am_out = COALESCE(am_out, time_out)
+            WHERE time_in IS NOT NULL
+                AND time_out IS NOT NULL
+                AND TIME_TO_SEC(time_in) < 43200
+                AND TIME_TO_SEC(time_out) < 43200");
+
+        $this->conn->exec("UPDATE daily_logs
+            SET afternoon_time_in = COALESCE(afternoon_time_in, time_in),
+                afternoon_time_out = COALESCE(afternoon_time_out, time_out),
+                pm_in = COALESCE(pm_in, time_in),
+                pm_out = COALESCE(pm_out, time_out)
+            WHERE time_in IS NOT NULL
+                AND time_out IS NOT NULL
+                AND TIME_TO_SEC(time_in) >= 43200
+                AND TIME_TO_SEC(time_out) >= 43200");
+
+        $this->conn->exec("UPDATE daily_logs
+            SET am_in = COALESCE(am_in, morning_time_in),
+                am_out = COALESCE(am_out, morning_time_out),
+                pm_in = COALESCE(pm_in, afternoon_time_in),
+                pm_out = COALESCE(pm_out, afternoon_time_out),
+                time_in = COALESCE(time_in, morning_time_in, afternoon_time_in),
+                time_out = COALESCE(time_out, afternoon_time_out, morning_time_out)");
+
+        $segmentExpression = "GREATEST(0,
+            CASE
+                WHEN morning_time_in IS NOT NULL
+                    AND morning_time_out IS NOT NULL
+                    AND morning_time_out > morning_time_in
+                THEN TIMESTAMPDIFF(MINUTE, TIMESTAMP(log_date, morning_time_in), TIMESTAMP(log_date, morning_time_out))
+                ELSE 0
+            END
+            +
+            CASE
+                WHEN afternoon_time_in IS NOT NULL
+                    AND afternoon_time_out IS NOT NULL
+                    AND afternoon_time_out > afternoon_time_in
+                THEN TIMESTAMPDIFF(MINUTE, TIMESTAMP(log_date, afternoon_time_in), TIMESTAMP(log_date, afternoon_time_out))
+                ELSE 0
+            END)";
+
+        $this->conn->exec("UPDATE daily_logs
+            SET rendered_minutes = $segmentExpression,
+                hours_rendered = ROUND(($segmentExpression) / 60, 2)
+            WHERE (morning_time_in IS NOT NULL AND morning_time_out IS NOT NULL)
+                OR (afternoon_time_in IS NOT NULL AND afternoon_time_out IS NOT NULL)");
     }
 
     private function seedDefaultMajors() {

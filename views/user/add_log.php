@@ -32,7 +32,8 @@ $today_log_stmt->execute([':uid' => $user_id, ':log_date' => $log_date]);
 $today_log = $today_log_stmt->fetch(PDO::FETCH_ASSOC) ?: null;
 $already_submitted_today = $today_log && dtr_log_has_daily_activity($today_log);
 $auto_minutes = $today_log ? dtr_log_rendered_minutes($today_log) : 0;
-$daily_target_minutes = 8 * 60;
+$auto_display_minutes = dtr_display_daily_minutes($auto_minutes);
+$daily_target_minutes = dtr_daily_target_minutes();
 $target_difference = $auto_minutes - $daily_target_minutes;
 $target_status = $target_difference > 0
     ? dtr_format_minutes($target_difference) . ' overtime'
@@ -67,7 +68,7 @@ dashboard_shell_start('student', 'add', 'Add Daily Log', 'Submit one daily activ
         <label class="block text-sm font-semibold text-slate-700">Total Rendered Time
             <div class="mt-2 flex items-center gap-3 rounded-xl border border-green-100 bg-green-50 px-4 py-3 text-green-700">
                 <?= ui_icon('clock', 'h-5 w-5 shrink-0'); ?>
-                <input type="text" id="hoursRendered" value="<?= h(dtr_format_minutes($auto_minutes)); ?>" readonly class="w-full bg-transparent text-sm font-bold outline-none">
+                <input type="text" id="hoursRendered" value="<?= h(dtr_format_minutes($auto_display_minutes)); ?>" readonly class="w-full bg-transparent text-sm font-bold outline-none">
             </div>
             <span id="dailyTargetNote" class="mt-2 block text-xs text-slate-500">Based on attendance for <?= h(date('M d, Y', strtotime($log_date))); ?>. Daily target: <?= h(dtr_format_minutes($daily_target_minutes)); ?>, <?= h($target_status); ?>.</span>
         </label>

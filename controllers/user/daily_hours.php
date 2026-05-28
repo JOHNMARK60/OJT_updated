@@ -21,8 +21,9 @@ if (!$dateObject || $hasDateErrors) {
 }
 
 $log = dtr_today_attendance($db, $userId);
-$dailyTargetMinutes = 8 * 60;
+$dailyTargetMinutes = dtr_daily_target_minutes();
 $minutes = dtr_log_rendered_minutes($log);
+$displayMinutes = dtr_display_daily_minutes($minutes);
 $difference = $minutes - $dailyTargetMinutes;
 
 if ($difference > 0) {
@@ -37,7 +38,8 @@ echo json_encode([
     'date' => $dateObject->format('Y-m-d'),
     'date_label' => $dateObject->format('M d, Y'),
     'minutes' => $minutes,
-    'rendered_time' => dtr_format_minutes($minutes),
+    'rendered_time' => dtr_format_minutes($displayMinutes),
+    'actual_rendered_time' => dtr_format_minutes($minutes),
     'target_minutes' => $dailyTargetMinutes,
     'target_time' => dtr_format_minutes($dailyTargetMinutes),
     'status_label' => $statusLabel,

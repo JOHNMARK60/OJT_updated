@@ -227,15 +227,13 @@ function stat_card($label, $value, $accent = 'green', $subtext = '', $icon = 'ch
     ];
     $gradient = $colors[$accent] ?? $colors['green'];
     return '
-        <div class="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
-            <div class="flex items-start justify-between gap-4">
-                <div class="min-w-0">
-                    <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">' . h($label) . '</p>
-                    <p class="mt-2 break-words text-xl font-bold text-slate-900 sm:text-2xl">' . h($value) . '</p>
-                    ' . ($subtext !== '' ? '<p class="mt-1 text-xs text-slate-500">' . h($subtext) . '</p>' : '') . '
-                </div>
-                <div class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br ' . $gradient . ' text-white shadow-sm">' . ui_icon($icon, 'h-5 w-5') . '</div>
+        <div class="rounded-xl border border-slate-100 bg-white p-4 shadow-sm">
+            <div class="flex min-h-9 items-start justify-between gap-3">
+                <p class="min-w-0 text-[11px] font-bold uppercase leading-4 tracking-wide text-slate-500">' . h($label) . '</p>
+                <div class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br ' . $gradient . ' text-white shadow-sm">' . ui_icon($icon, 'h-4 w-4') . '</div>
             </div>
+            <p class="mt-3 text-lg font-extrabold leading-tight text-slate-950 sm:text-xl">' . h($value) . '</p>
+            ' . ($subtext !== '' ? '<p class="mt-2 text-xs leading-4 text-slate-500">' . h($subtext) . '</p>' : '') . '
         </div>';
 }
 

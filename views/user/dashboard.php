@@ -20,7 +20,7 @@ $stmt_user->execute([':uid' => $user_id]);
 $user = $stmt_user->fetch(PDO::FETCH_ASSOC) ?: [];
 
 $stmt_stats = $db->prepare("SELECT COUNT(*) total_entries,
-    COALESCE(SUM(COALESCE(rendered_minutes, ROUND(hours_rendered * 60))),0) total_minutes,
+    COALESCE(SUM(CASE WHEN status = 'Approved' THEN COALESCE(rendered_minutes, ROUND(hours_rendered * 60)) ELSE 0 END),0) total_minutes,
     SUM(CASE WHEN status = 'Pending' THEN 1 ELSE 0 END) total_pending,
     SUM(CASE WHEN status = 'Approved' THEN 1 ELSE 0 END) total_approved,
     SUM(CASE WHEN status = 'Rejected' THEN 1 ELSE 0 END) total_rejected
@@ -28,42 +28,81 @@ $stmt_stats = $db->prepare("SELECT COUNT(*) total_entries,
 $stmt_stats->execute([':uid' => $user_id]);
 $stats = $stmt_stats->fetch(PDO::FETCH_ASSOC) ?: [];
 
-$days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-$weekly_data = [];
-foreach ($days as $day) {
-    $stmt_day = $db->prepare("SELECT COALESCE(SUM(COALESCE(rendered_minutes, ROUND(hours_rendered * 60))),0) FROM daily_logs
-        WHERE user_id = :uid AND DAYNAME(log_date) = :day
-        AND YEARWEEK(log_date, 1) = YEARWEEK(CURDATE(), 1)
-        AND status = 'Approved'");
-    $stmt_day->execute([':uid' => $user_id, ':day' => $day]);
-    $weekly_data[] = (int)$stmt_day->fetchColumn();
-}
+$weekly_data = dtr_weekly_approved_rendered_hours($db, $user_id, true);
 
 $recent_stmt = $db->prepare("SELECT * FROM daily_logs WHERE user_id = :uid ORDER BY log_date DESC, id DESC LIMIT 6");
 $recent_stmt->execute([':uid' => $user_id]);
 $recent_logs = $recent_stmt->fetchAll(PDO::FETCH_ASSOC);
 
-$total_minutes = (int)($stats['total_minutes'] ?? 0);
+$total_minutes = dtr_total_approved_rendered_minutes($db, $user_id);
 $today_attendance = dtr_today_attendance($db, $user_id);
 $today_minutes = dtr_log_rendered_minutes($today_attendance);
-$attendance_time_in = dtr_format_time($today_attendance['time_in'] ?? '');
-$attendance_time_out = dtr_format_time($today_attendance['time_out'] ?? '');
-$has_time_in = !empty($today_attendance['time_in']);
-$has_time_out = !empty($today_attendance['time_out']);
-$can_time_in = !$has_time_in;
-$can_time_out = $has_time_in && !$has_time_out;
+$today_display_minutes = dtr_display_daily_minutes($today_minutes);
+$attendance_fields = dtr_attendance_raw_fields($today_attendance);
+$attendance_flags = dtr_attendance_status_flags($today_attendance);
+$attendance_display = [
+    'morning_time_in' => dtr_format_time($attendance_fields['morning_time_in']) ?: 'Not yet recorded',
+    'morning_time_out' => dtr_format_time($attendance_fields['morning_time_out']) ?: 'Not yet recorded',
+    'afternoon_time_in' => dtr_format_time($attendance_fields['afternoon_time_in']) ?: 'Not yet recorded',
+    'afternoon_time_out' => dtr_format_time($attendance_fields['afternoon_time_out']) ?: 'Not yet recorded',
+];
+$target_minutes = dtr_ojt_target_minutes();
+$target_percent = $target_minutes > 0 ? min(100, ($total_minutes / $target_minutes) * 100) : 0;
+$today_date_label = date('M d, Y', strtotime($today_attendance['log_date'] ?? db_current_date($db)));
+$attendance_actions = [
+    [
+        'action' => 'morning_in',
+        'label' => 'Morning In',
+        'enabled' => $attendance_flags['can_morning_in'],
+        'done' => $attendance_flags['has_morning_in'],
+        'icon' => 'check',
+        'color' => 'bg-green-500 text-white hover:bg-green-400',
+        'title' => 'Save Morning In?',
+        'text' => 'Today\'s local OJT date and time will be saved as your Morning Time In.',
+    ],
+    [
+        'action' => 'morning_out',
+        'label' => 'Morning Out',
+        'enabled' => $attendance_flags['can_morning_out'],
+        'done' => $attendance_flags['has_morning_out'],
+        'icon' => 'logout',
+        'color' => 'bg-amber-500 text-white hover:bg-amber-400',
+        'title' => 'Save Morning Out?',
+        'text' => 'This records your Morning Time Out and computes the morning rendered time.',
+    ],
+    [
+        'action' => 'afternoon_in',
+        'label' => 'Afternoon In',
+        'enabled' => $attendance_flags['can_afternoon_in'],
+        'done' => $attendance_flags['has_afternoon_in'],
+        'icon' => 'check',
+        'color' => 'bg-blue-500 text-white hover:bg-blue-400',
+        'title' => 'Save Afternoon In?',
+        'text' => 'This records your Afternoon Time In after Morning Out is complete.',
+    ],
+    [
+        'action' => 'afternoon_out',
+        'label' => 'Afternoon Out',
+        'enabled' => $attendance_flags['can_afternoon_out'],
+        'done' => $attendance_flags['has_afternoon_out'],
+        'icon' => 'logout',
+        'color' => 'bg-red-600 text-white hover:bg-red-500',
+        'title' => 'Save Afternoon Out?',
+        'text' => 'This records your Afternoon Time Out and updates today\'s total rendered time.',
+    ],
+];
 
 layout_head('Student Dashboard | OJT');
 dashboard_shell_start('student', 'dashboard', 'Student Dashboard', 'Track your OJT hours, logs, and DTR progress.', $user['name'] ?? 'Student', $user['profile_pic'] ?? null);
 ?>
 
-<section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-6">
+<section class="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(140px,1fr))]">
     <?= stat_card('Total Entries', $stats['total_entries'] ?? 0, 'blue', '', 'clipboard'); ?>
     <?= stat_card('Total Rendered Time', dtr_format_minutes($total_minutes), 'green', 'Approved log time', 'clock'); ?>
     <?= stat_card('Pending Logs', $stats['total_pending'] ?? 0, 'yellow', '', 'clock'); ?>
     <?= stat_card('Approved Logs', $stats['total_approved'] ?? 0, 'green', '', 'check'); ?>
     <?= stat_card('Rejected Logs', $stats['total_rejected'] ?? 0, 'red', '', 'x'); ?>
-    <?= stat_card('Today Rendered Time', dtr_format_minutes($today_minutes), 'slate', 'From attendance', 'clock'); ?>
+    <?= stat_card('Today Rendered Time', dtr_format_minutes($today_display_minutes), 'slate', 'From attendance', 'clock'); ?>
 </section>
 
 <section class="mt-6 grid gap-6 xl:grid-cols-[1fr_360px]">
@@ -80,39 +119,52 @@ dashboard_shell_start('student', 'dashboard', 'Student Dashboard', 'Track your O
 
     <div class="space-y-6">
         <div class="rounded-2xl bg-slate-900 p-5 text-white shadow-sm sm:p-6">
-            <p class="text-xs font-semibold uppercase tracking-wide text-slate-300">Attendance Today</p>
+            <div class="flex items-start justify-between gap-3">
+                <div>
+                    <p class="text-xs font-semibold uppercase tracking-wide text-slate-300">Attendance Today</p>
+                    <p class="mt-1 text-sm text-slate-400"><?= h($today_date_label); ?></p>
+                </div>
+                <span class="rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-slate-200">4 records</span>
+            </div>
             <div class="mt-4 grid gap-3 text-sm">
                 <div class="flex items-center justify-between rounded-xl bg-white/10 px-4 py-3">
-                    <span class="text-slate-300">Time In</span>
-                    <span class="font-bold"><?= h($attendance_time_in ?: 'Not yet'); ?></span>
+                    <span class="text-slate-300">Morning In</span>
+                    <span class="text-right font-bold"><?= h($attendance_display['morning_time_in']); ?></span>
                 </div>
                 <div class="flex items-center justify-between rounded-xl bg-white/10 px-4 py-3">
-                    <span class="text-slate-300">Time Out</span>
-                    <span class="font-bold"><?= h($attendance_time_out ?: 'Not yet'); ?></span>
+                    <span class="text-slate-300">Morning Out</span>
+                    <span class="text-right font-bold"><?= h($attendance_display['morning_time_out']); ?></span>
+                </div>
+                <div class="flex items-center justify-between rounded-xl bg-white/10 px-4 py-3">
+                    <span class="text-slate-300">Afternoon In</span>
+                    <span class="text-right font-bold"><?= h($attendance_display['afternoon_time_in']); ?></span>
+                </div>
+                <div class="flex items-center justify-between rounded-xl bg-white/10 px-4 py-3">
+                    <span class="text-slate-300">Afternoon Out</span>
+                    <span class="text-right font-bold"><?= h($attendance_display['afternoon_time_out']); ?></span>
                 </div>
                 <div class="flex items-center justify-between rounded-xl bg-green-500/20 px-4 py-3">
                     <span class="text-green-50">Total Rendered Time</span>
-                    <span class="font-bold"><?= h(dtr_format_minutes($today_minutes)); ?></span>
+                    <span class="text-right font-bold"><?= h(dtr_format_minutes($today_display_minutes)); ?></span>
                 </div>
             </div>
-            <div class="mt-5 grid gap-3">
-                <form method="POST" action="../../controllers/user/attendance.php" data-swal-confirm data-swal-title="Save Attendance Log In?" data-swal-text="The server time will be saved as your DTR time-in for today." data-swal-icon="question" data-swal-confirm-text="Attendance Log In">
+            <div class="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-1">
+                <?php foreach ($attendance_actions as $item): ?>
+                <form method="POST" action="../../controllers/user/attendance.php" data-swal-confirm data-swal-title="<?= h($item['title']); ?>" data-swal-text="<?= h($item['text']); ?>" data-swal-icon="question" data-swal-confirm-text="<?= h($item['label']); ?>">
                     <?= csrf_field(); ?>
-                    <input type="hidden" name="action" value="time_in">
-                    <button type="submit" <?= $can_time_in ? '' : 'disabled'; ?> class="w-full rounded-xl px-4 py-3 text-sm font-semibold <?= $can_time_in ? 'bg-green-500 text-white hover:bg-green-400' : 'cursor-not-allowed bg-white/10 text-slate-400'; ?>"><?= icon_label('check', 'Attendance Log In'); ?></button>
+                    <input type="hidden" name="action" value="<?= h($item['action']); ?>">
+                    <button type="submit" <?= $item['enabled'] ? '' : 'disabled'; ?> class="w-full rounded-xl px-4 py-3 text-sm font-semibold <?= $item['enabled'] ? h($item['color']) : ($item['done'] ? 'cursor-not-allowed bg-white/10 text-green-200' : 'cursor-not-allowed bg-white/10 text-slate-400'); ?>">
+                        <?= icon_label($item['done'] ? 'check' : $item['icon'], $item['label']); ?>
+                    </button>
                 </form>
-                <form method="POST" action="../../controllers/user/attendance.php" data-swal-confirm data-swal-title="Save Attendance Log Out?" data-swal-text="The server time will be saved as your DTR time-out for today." data-swal-icon="warning" data-swal-confirm-text="Attendance Log Out" data-swal-confirm-color="#dc2626">
-                    <?= csrf_field(); ?>
-                    <input type="hidden" name="action" value="time_out">
-                    <button type="submit" <?= $can_time_out ? '' : 'disabled'; ?> class="w-full rounded-xl px-4 py-3 text-sm font-semibold <?= $can_time_out ? 'bg-red-600 text-white hover:bg-red-500' : 'cursor-not-allowed bg-white/10 text-slate-400'; ?>"><?= icon_label('logout', 'Attendance Log Out'); ?></button>
-                </form>
+                <?php endforeach; ?>
             </div>
             <div class="mt-5 h-2 rounded-full bg-white/20">
-                <div class="h-2 rounded-full bg-green-400" style="width: <?= min(100, ($total_minutes / (600 * 60)) * 100); ?>%"></div>
+                <div class="h-2 rounded-full bg-green-400" style="width: <?= h($target_percent); ?>%"></div>
             </div>
             <div class="mt-3 flex justify-between text-xs font-semibold text-slate-300">
                 <span>600-hour target</span>
-                <span><?= h(dtr_format_minutes($total_minutes)); ?>/600 hrs</span>
+                <span><?= h(dtr_format_minutes($total_minutes)); ?> / 600 hrs</span>
             </div>
         </div>
 
@@ -167,16 +219,25 @@ dashboard_shell_start('student', 'dashboard', 'Student Dashboard', 'Track your O
 <script>
 const weeklyChartData = <?= json_encode($weekly_data); ?>;
 const compactChart = window.matchMedia('(max-width: 640px)').matches;
-const weeklySuggestedMax = Math.max(60, Math.ceil(Math.max(...weeklyChartData) / 60) * 60);
 
-function formatMinutes(totalMinutes) {
-    totalMinutes = Math.max(0, Math.round(Number(totalMinutes) || 0));
+function formatHours(totalHours) {
+    const value = Math.max(0, Number(totalHours) || 0);
+    const totalMinutes = Math.round(value * 60);
+    if (totalMinutes === 0) return '0 hr';
+    if (totalMinutes > 0 && totalMinutes < 60) {
+        return totalMinutes + ' ' + (totalMinutes === 1 ? 'min' : 'mins');
+    }
     const hours = Math.floor(totalMinutes / 60);
     const minutes = totalMinutes % 60;
     const parts = [];
     if (hours > 0) parts.push(hours + ' ' + (hours === 1 ? 'hr' : 'hrs'));
     if (minutes > 0 || parts.length === 0) parts.push(minutes + ' ' + (minutes <= 1 ? 'min' : 'mins'));
     return parts.join(' ');
+}
+
+function formatHourTick(value) {
+    const hours = Number(value) || 0;
+    return hours === 0 ? '0 hr' : hours + ' hrs';
 }
 
 new Chart(document.getElementById('weeklyChart'), {
@@ -197,19 +258,20 @@ new Chart(document.getElementById('weeklyChart'), {
         layout: { padding: { top: 4, right: compactChart ? 4 : 12, bottom: 0, left: 0 } },
         plugins: {
             legend: { display: false },
-            tooltip: { callbacks: { label: (context) => formatMinutes(context.parsed.y) } }
+            tooltip: { callbacks: { label: (context) => formatHours(context.parsed.y) } }
         },
         scales: {
             y: {
                 beginAtZero: true,
-                suggestedMax: weeklySuggestedMax,
+                min: 0,
+                max: 8,
                 border: { display: false },
                 grid: { color: '#e2e8f0' },
                 ticks: {
-                    maxTicksLimit: compactChart ? 4 : 6,
+                    stepSize: 2,
                     padding: compactChart ? 2 : 8,
                     font: { size: compactChart ? 9 : 11 },
-                    callback: (v) => formatMinutes(v)
+                    callback: (v) => formatHourTick(v)
                 }
             },
             x: {
